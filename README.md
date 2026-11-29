@@ -8,7 +8,7 @@ gender and age group. It joins the results to state and district boundaries
 for maps.
 
 The package reproduces all 222 numbers in the NSO factsheet of 5 October
-2026 exactly. See `vignette("pib-factsheet")`.
+2026 exactly. See the article [Reproduce the NHTS factsheet](https://householdtravelsurveyindia.saketlab.org/articles/pib-factsheet.html).
 
 ## Install
 

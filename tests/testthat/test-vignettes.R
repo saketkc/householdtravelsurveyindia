@@ -1,5 +1,5 @@
 test_that("every knitted vignette comes from its current .Rmd.orig", {
-  dir <- test_path("..", "..", "vignettes")
+  dir <- test_path("..", "..", "vignettes", "articles")
   origs <- list.files(dir, pattern = "[.]Rmd[.]orig$", full.names = TRUE)
   skip_if(length(origs) == 0, "no .Rmd.orig sources (built package)")
   for (orig in origs) {

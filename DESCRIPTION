@@ -7,32 +7,32 @@ Authors@R:
            role = c("aut", "cre"),
            comment = c(ORCID = "0000-0001-5202-7633"))
 Description: Reads the unit-level data of India's first National Household
-    Travel Survey (NSS 80th round, July 2025 - June 2026) released by the
-    National Statistics Office, labels every code, and computes
-    survey-weighted commute times, costs, mode shares, departure-time
-    profiles and trip rates by state, district, sector, gender and age
-    group. Estimates can be joined to state and district boundaries for
-    mapping.
+    Travel Survey (National Sample Survey 80th round, July 2025 - June 2026)
+    released by the National Statistics Office
+    <https://microdata.gov.in/NADA/index.php/catalog/310>, labels every
+    code, and computes survey-weighted commute times, costs, mode shares,
+    departure-time profiles and trip rates by state, district, sector,
+    gender and age group. Estimates can be joined to state and district
+    boundaries for mapping.
 License: MIT + file LICENSE
 Depends: R (>= 4.1.0)
 Encoding: UTF-8
+Language: en-GB
 Roxygen: list(markdown = TRUE)
 Imports:
     grDevices,
     sf (>= 1.0.0)
 Suggests:
     ggplot2,
-    knitr,
     mospiR,
-    pkgdown,
-    rmarkdown,
     scales,
     survey,
     systemfonts,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3
-VignetteBuilder: knitr
 URL: https://householdtravelsurveyindia.saketlab.org, https://github.com/saketkc/householdtravelsurveyindia
 BugReports: https://github.com/saketkc/householdtravelsurveyindia/issues
+Additional_repositories: https://saketlab.r-universe.dev
+Config/Needs/website: knitr, rmarkdown
 Config/roxygen2/version: 8.1.1

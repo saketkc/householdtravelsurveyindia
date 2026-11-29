@@ -8,7 +8,7 @@ template:
   light-switch: true
   preset: default
   bslib:
-    primary: "#1f7a6d"
+    primary: "#c07828"
     secondary: "#6b7689"
     body-bg: "#f8f7f9"
     body-color: "#171923"
@@ -30,19 +30,76 @@ template:
           document.documentElement.setAttribute('data-bs-theme', stored);
         })();
       </script>
-      <meta name="description" content="Read India's National Household Travel Survey (NSS 80th round, 2025-26) in R: commute times, costs, modes, departure times and maps.">
+      <meta name="keywords" content="NHTS, India, National Household Travel Survey, NSS 80th round, R package, commute time, mode share, survey weights, factsheet reproduction, transport, district maps">
+      <meta name="author" content="Saket Choudhary">
+      <meta name="robots" content="index, follow">
+      <meta name="googlebot" content="index, follow">
+      <!-- Google tag (gtag.js) -->
+      <script async src="https://www.googletagmanager.com/gtag/js?id=G-FGMST217MF"></script>
+      <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'G-FGMST217MF');
+      </script>
+      <meta property="og:type" content="website">
+      <meta property="og:site_name" content="householdtravelsurveyindia">
+      <meta property="og:locale" content="en_US">
+      <meta name="twitter:card" content="summary">
+      <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "householdtravelsurveyindia",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "R package to read and analyse India's National Household Travel Survey (NSS 80th round, 2025-26) unit-level data: survey-weighted commute times, costs, mode shares, departure times, trip rates and district maps. Reproduces all 222 numbers of the official factsheet.",
+        "author": {
+          "@type": "Person",
+          "name": "Saket Choudhary",
+          "email": "mailto:saketc@iitb.ac.in",
+          "url": "https://saketlab.org",
+          "sameAs": "https://orcid.org/0000-0001-5202-7633"
+        },
+        "url": "https://householdtravelsurveyindia.saketlab.org",
+        "downloadUrl": "https://github.com/saketkc/householdtravelsurveyindia",
+        "codeRepository": "https://github.com/saketkc/householdtravelsurveyindia",
+        "softwareVersion": "0.1.0",
+        "programmingLanguage": "R"
+      }
+      </script>
 
 home:
-  title: "householdtravelsurveyindia: India's National Household Travel Survey in R"
+  title: "householdtravelsurveyindia - India's National Household Travel Survey in R"
+  description: >
+    R package to read India's National Household Travel Survey (NSS 80th
+    round, 2025-26) unit-level data and compute survey-weighted commute
+    times, costs, modes, departure times, trip rates and district maps.
+
   links:
   - text: Get the data (MoSPI)
     href: https://microdata.gov.in/NADA/index.php/catalog/310
+  - text: Browse source code
+    href: https://github.com/saketkc/householdtravelsurveyindia
+  - text: Report a bug
+    href: https://github.com/saketkc/householdtravelsurveyindia/issues
 
 navbar:
   structure:
-    left:  [articles, reference]
+    left:  [reference, articles]
     right: [search, github, lightswitch]
+
   components:
+    reference:
+      text: Reference
+      href: reference/index.html
+
     articles:
       text: Articles
       menu:
@@ -56,6 +113,7 @@ navbar:
         href: articles/demographic-analysis.html
       - text: Methodological gaps and artefacts in the NHTS
         href: articles/survey-artefacts.html
+
     github:
       icon: fab fa-github fa-lg
       href: https://github.com/saketkc/householdtravelsurveyindia
@@ -147,6 +205,10 @@ reference:
 - title: "Factsheet"
   contents:
   - pib_factsheet
+
+authors:
+  Saket Choudhary:
+    href: https://github.com/saketkc
 
 footer:
   structure:
