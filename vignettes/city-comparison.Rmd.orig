@@ -1,0 +1,428 @@
+---
+title: "How India's cities travel differently"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How India's cities travel differently}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.path = "city-comparison-",
+                      fig.width = 7.5, fig.height = 5.2, dpi = 300, dev = "ragg_png",
+                      out.width = "100%", fig.cap = "")
+```
+
+```{r setup, message = FALSE}
+library(householdtravelsurveyindia)
+library(ggplot2)
+
+path <- Sys.getenv("NHTS_PATH")
+
+hh  <- nhts_read("households", path)
+per <- nhts_read("persons", path)
+sc  <- commuters("student", path)
+wc  <- commuters("worker", path)
+ot  <- nhts_read("other_trips", path)
+ov  <- nhts_read("overnight_trips", path)
+
+core20 <- unique(nhts_cities(include_satellites = FALSE)$city)
+hh  <- add_household_commute_cost(add_city_label(hh), sc, wc)
+per <- add_city_label(per)
+sc  <- add_city_label(sc)
+wc  <- add_city_label(wc)
+ot  <- add_city_label(ot)
+ov  <- add_city_label(ov)
+```
+
+```{r style, include = FALSE}
+pal_n <- nhts_palette("neutral")
+ink <- pal_n[["ink"]]; ink2 <- pal_n[["ink2"]]; ink3 <- pal_n[["ink3"]]
+hairline <- pal_n[["hairline"]]; baseline <- pal_n[["baseline"]]
+ref_line <- pal_n[["ref_line"]]; empty <- pal_n[["empty"]]
+blues <- nhts_palette("blues")
+series <- nhts_palette("series")
+text_font <- "SF Pro Text"
+title_font <- "SF Pro Display"
+```
+
+```{r city-master-table}
+prof_all <- city_profiles(hh, per, sc, wc, ot, ov)
+prof20   <- prof_all[prof_all$city %in% core20, ]
+
+wcu_all <- wc[wc$sector == "Urban", ]
+nat_urb_min <- weighted_mean(wcu_all$minutes, wcu_all$weight)
+nat_urb_rs  <- weighted_mean(wcu_all$cost_both_rs, wcu_all$weight)
+
+knitr::kable(
+  prof20[order(-prof20$p_transit),
+         c("city", "n_hh", "n_wc", "wc_min", "wc_rs", "p_transit", "p_2w", "p_car", "p_active")],
+  col.names = c("City (Urban sector)", "n HH", "n Commuters", "Mean min", "Mean Rs/mo",
+                "Transit %", "2W %", "Car %", "Walk+Cycle %"),
+  format.args = list(big.mark = ","), row.names = FALSE
+)
+```
+
+```{r fig-city-modes, fig.height = 6.8}
+wc20 <- wc[!is.na(wc$city) & wc$city %in% core20, ]
+mg <- as.character(wc20$mode_group)
+wc20$m7 <- ifelse(mg %in% c("metro/suburban rail/monorail/tram", "rail"), "Rail / metro",
+           ifelse(mg == "bus", "Bus",
+           ifelse(mg == "two-wheeler", "Two-wheeler",
+           ifelse(mg == "car", "Car",
+           ifelse(mg == "auto-rickshaw", "Auto-rickshaw",
+           ifelse(mg == "walk", "Walk", "Bicycle & other"))))))
+m_levels <- c("Rail / metro", "Bus", "Two-wheeler", "Car", "Auto-rickshaw", "Walk", "Bicycle & other")
+wc20$m7 <- factor(wc20$m7, levels = m_levels)
+
+m_est <- nhts_estimate(wc20, "m7", by = "city")
+ord_c <- prof20$city[order(prof20$p_transit, -prof20$p_2w)]
+m_est$city <- factor(m_est$city, levels = ord_c)
+m_est$txt_col <- ifelse(m_est$m7 %in% c("Bicycle & other", "Auto-rickshaw"), ink, "white")
+
+mode_cols <- c(
+  "Rail / metro"    = "#0e3d7e",
+  "Bus"             = series[1],
+  "Two-wheeler"     = series[2],
+  "Car"             = series[7],
+  "Auto-rickshaw"   = series[4],
+  "Walk"            = series[3],
+  "Bicycle & other" = "#D1D1D6"
+)
+
+ggplot(m_est, aes(pct, city, fill = m7)) +
+  geom_col(width = 0.72, colour = "white", linewidth = 0.4,
+           position = position_stack(reverse = TRUE)) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = ifelse(pct >= 10, sprintf("%.0f%%", pct), ""), group = m7, colour = txt_col),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = 2.75, fontface = "bold", family = text_font, show.legend = FALSE) +
+  scale_colour_identity() +
+  scale_fill_manual(values = mode_cols) +
+  scale_x_continuous(labels = fmt_pct, expand = c(0, 0)) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = "Primary mode share of urban fixed-workplace commuters", y = NULL,
+       title = "Mass transit carries 40%\u201348% in Mumbai and Kolkata",
+       subtitle = "Under 4% in the Tier-2 north. Ordered by rail/metro + bus share; 20 major urban districts.",
+       caption = "Note: Primary onward mode only; multimodal commuters count under their primary mode.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x") +
+  theme(plot.margin = margin(16, 34, 14, 16))
+```
+
+```{r fig-time-cost, fig.height = 5.6}
+tc <- prof20
+tc$regime <- ifelse(tc$p_transit >= 21, "Mass-transit megacity (\u2265 21% transit)",
+             ifelse(tc$p_active >= 25, "High walk / cycle city (\u2265 25% active)",
+             ifelse(tc$p_bus >= 12, "Bus + two-wheeler hub",
+                    "Two-wheeler / car heartland")))
+tc$regime <- factor(tc$regime, levels = c(
+  "Mass-transit megacity (\u2265 21% transit)", "Bus + two-wheeler hub",
+  "Two-wheeler / car heartland", "High walk / cycle city (\u2265 25% active)"
+))
+
+dx <- setNames(rep(0, nrow(tc)), tc$city)
+dy <- setNames(rep(62, nrow(tc)), tc$city)
+hj <- setNames(rep(0.5, nrow(tc)), tc$city)
+dx["Ahmadabad"] <-  0.25; dy["Ahmadabad"] <- -50; hj["Ahmadabad"] <- 0
+dx["Nagpur"]    <-  0.00; dy["Nagpur"]    <- 66;  hj["Nagpur"]    <- 0.5
+dx["Bhopal"]    <- -0.38; dy["Bhopal"]    <- 18;  hj["Bhopal"]    <- 1
+dx["Patna"]     <- -0.38; dy["Patna"]     <- -48; hj["Patna"]     <- 1
+dx["Coimbatore"]<-  0.38; dy["Coimbatore"]<- -52; hj["Coimbatore"]<- 0
+dx["Indore"]    <- -0.25; dy["Indore"]    <- 65;  hj["Indore"]    <- 1
+dx["Guwahati"]  <- -0.22; dy["Guwahati"]  <- 66;  hj["Guwahati"]  <- 1
+dx["Lucknow"]   <- -0.18; dy["Lucknow"]   <- 74;  hj["Lucknow"]   <- 1
+dx["Kochi"]     <-  0.38; dy["Kochi"]     <- -55; hj["Kochi"]     <- 0
+dx["Bengaluru"] <- -0.35; dy["Bengaluru"] <- 0;   hj["Bengaluru"] <- 1
+dx["Chennai"]   <-  0.35; dy["Chennai"]   <- -55; hj["Chennai"]   <- 0
+dx["Pune"]      <-  0.38; dy["Pune"]      <- 52;  hj["Pune"]      <- 0
+dx["Jaipur"]    <- -0.38; dy["Jaipur"]    <- -52; hj["Jaipur"]    <- 1
+dx["Delhi NCT"] <- -0.35; dy["Delhi NCT"] <- -65; hj["Delhi NCT"] <- 1
+dx["Kolkata"]   <- -0.22; dy["Kolkata"]   <- 66;  hj["Kolkata"]   <- 1
+dx["Mumbai Suburban"] <- -0.35; dy["Mumbai Suburban"] <- 55; hj["Mumbai Suburban"] <- 1
+dx["Ludhiana"]  <-  0.35; dy["Ludhiana"]  <- -48; hj["Ludhiana"]  <- 0
+dx["Surat"]     <-  0.38; dy["Surat"]     <- -38; hj["Surat"]     <- 0
+
+tc$lx <- tc$wc_min + dx[tc$city]
+tc$ly <- tc$wc_rs  + dy[tc$city]
+tc$hj <- hj[tc$city]
+
+ggplot(tc, aes(wc_min, wc_rs, fill = regime)) +
+  geom_vline(xintercept = nat_urb_min, linetype = "dashed", colour = ref_line, linewidth = 0.5) +
+  geom_hline(yintercept = nat_urb_rs, linetype = "dashed", colour = ref_line, linewidth = 0.5) +
+  annotate("text", x = nat_urb_min + 0.25, y = 2170,
+           label = sprintf("All urban India: %.1f min", nat_urb_min),
+           hjust = 0, size = 2.75, colour = ink3, family = text_font) +
+  annotate("text", x = 31, y = nat_urb_rs + 45,
+           label = sprintf("All urban India: Rs %s", format(round(nat_urb_rs), big.mark = ",")),
+           hjust = 0, size = 2.75, colour = ink3, family = text_font) +
+  geom_point(shape = 21, colour = "white", size = 3.5, stroke = 0.55) +
+  geom_text(aes(x = lx, y = ly, label = city, hjust = hj),
+            size = 2.85, colour = ink, family = text_font, show.legend = FALSE) +
+  scale_fill_manual(values = c(
+    "Mass-transit megacity (\u2265 21% transit)" = "#0e3d7e",
+    "Bus + two-wheeler hub" = series[1],
+    "Two-wheeler / car heartland" = series[2],
+    "High walk / cycle city (\u2265 25% active)" = series[3]
+  )) +
+  scale_x_continuous(limits = c(18.5, 36.2), breaks = seq(20, 35, 5), labels = fmt_min) +
+  scale_y_continuous(limits = c(480, 2240), breaks = seq(500, 2000, 500), labels = fmt_rs) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = "Mean one-way commute duration", y = "Mean monthly commute cost (both ways)",
+       title = "Delhi costs nearly double Kolkata for the exact same 35-minute commute",
+       subtitle = "Average fixed-workplace commute time vs monthly spending across 20 major Indian cities.",
+       caption = "Dashed lines mark national urban averages. Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y") +
+  theme(panel.grid.major.x = element_line(colour = hairline, linewidth = 0.35))
+```
+
+```{r extreme-and-burden}
+knitr::kable(
+  prof20[order(-prof20$wc_rs),
+         c("city", "wc_min", "wc_gt45", "sc_min", "wc_rs", "engel_pay", "work_hrs", "total_day_hrs")],
+  col.names = c("City", "Work min", "> 45 min (%)", "School min", "Work Rs/mo",
+                "Paying HH burden (%)", "Work hrs", "Total day hrs"),
+  row.names = FALSE
+)
+```
+
+```{r fig-clock-heatmap, fig.height = 6.6}
+wc20$band <- departure_band(wc20$leave_time, "hour")
+hb <- nhts_estimate(wc20, "band", by = "city")
+hb <- hb[as.integer(hb$band) %in% 6:13, ]
+
+ord_clock <- prof20$city[order(prof20$dep_9_10 - prof20$dep_le8)]
+hb$city <- factor(hb$city, levels = rev(ord_clock))
+hb$txt_col <- ifelse(hb$pct >= 35, "white", ink)
+
+ggplot(hb, aes(band, city, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  geom_text(aes(label = ifelse(pct >= 12, sprintf("%.0f", pct), ""), colour = txt_col),
+            size = 2.65, family = text_font, show.legend = FALSE) +
+  scale_colour_identity() +
+  scale_fill_nhts_blues("Share of urban workers departing (%)",
+                        breaks = c(5, 10, 20, 30, 40, 50), limits = c(0, 60),
+                        labels = fmt_pct) +
+  scale_x_discrete(labels = format_hour_band) +
+  labs(x = "Departure hour (right-closed: 8\u20139 = 08:01 to 09:00)", y = NULL,
+       title = "Ludhiana and Surat start early; Indore, Guwahati and Nagpur peak at 9\u201310",
+       subtitle = "Cities ordered from earliest-starting (top) to latest-starting (bottom). Cells \u2265 12% labelled.",
+       caption = "Source: NHTS 2025\u201326, NSO (urban workers in work_commute).") +
+  theme_nhts("none") +
+  theme(legend.title = element_text(colour = ink2, size = 8.6, hjust = 0, margin = margin(b = 4)),
+        legend.key.width = unit(40, "pt"), legend.key.height = unit(7, "pt"))
+```
+
+```{r fig-metro-rings, fig.height = 5.4}
+rings <- data.frame(
+  city = c("Mumbai Suburban", "Thane",
+           "Delhi NCT", "Ghaziabad", "Noida (GB Nagar)", "Gurugram",
+           "Kolkata", "North 24 Parganas", "Howrah"),
+  metro = c(rep("Mumbai MMR", 2), rep("Delhi NCR", 4), rep("Kolkata Metro", 3)),
+  role  = c("Core", "Suburb", "Core", rep("Suburb", 3), "Core", rep("Suburb", 2)),
+  stringsAsFactors = FALSE
+)
+rm <- merge(rings, prof_all, by = "city", sort = FALSE)
+rm$city <- factor(rm$city, levels = rev(rings$city))
+rm$metro <- factor(rm$metro, levels = c("Mumbai MMR", "Delhi NCR", "Kolkata Metro"))
+
+rm_long <- rbind(
+  data.frame(city = rm$city, metro = rm$metro, role = rm$role,
+             metric = "Commute (min)", val = rm$wc_min, lbl = sprintf("%.1f", rm$wc_min)),
+  data.frame(city = rm$city, metro = rm$metro, role = rm$role,
+             metric = "Rail / metro (%)", val = rm$p_rail, lbl = sprintf("%.0f%%", rm$p_rail)),
+  data.frame(city = rm$city, metro = rm$metro, role = rm$role,
+             metric = "Car share (%)", val = rm$p_car, lbl = sprintf("%.0f%%", rm$p_car)),
+  data.frame(city = rm$city, metro = rm$metro, role = rm$role,
+             metric = "Monthly cost (Rs)", val = rm$wc_rs,
+             lbl = format(rm$wc_rs, big.mark = ",", trim = TRUE))
+)
+rm_long$metric <- factor(rm_long$metric, levels = c(
+  "Commute (min)", "Rail / metro (%)", "Car share (%)", "Monthly cost (Rs)"
+))
+
+ggplot(rm_long, aes(val, city, fill = role)) +
+  geom_col(width = 0.64) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = lbl), hjust = -0.15, size = 2.65, colour = ink2, family = text_font) +
+  facet_grid(metro ~ metric, scales = "free", space = "free_y") +
+  scale_fill_manual(values = c(Core = series[1], Suburb = series[2])) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.50))) +
+  labs(x = NULL, y = NULL,
+       title = "Thane commutes take 52 minutes; NCR suburbs drive cars",
+       subtitle = "Core urban district vs adjacent metropolitan ring districts across India\u2019s three largest agglomerations.",
+       caption = "Source: NHTS 2025\u201326, NSO (all urban sectors; n = 356 to 5,208 commuters per district).") +
+  theme_nhts("x") +
+  theme(axis.text.x = element_blank(), panel.grid.major.x = element_blank(),
+        strip.text.y.right = element_text(angle = 0, hjust = 0, family = title_font,
+                                          face = "bold", colour = ink, size = 8.8))
+```
+
+```{r fig-city-licences, fig.height = 6.2}
+dl_ord <- prof20$city[order(prof20$dl_f)]
+dl_df <- rbind(
+  data.frame(city = prof20$city, gender = "Male", pct = prof20$dl_m),
+  data.frame(city = prof20$city, gender = "Female", pct = prof20$dl_f)
+)
+dl_df$city <- factor(dl_df$city, levels = dl_ord)
+dl_df$gender <- factor(dl_df$gender, levels = c("Male", "Female"))
+sp_dl <- prof20
+sp_dl$city <- factor(sp_dl$city, levels = dl_ord)
+
+ggplot(dl_df, aes(pct, city)) +
+  geom_segment(data = sp_dl, aes(x = dl_f, xend = dl_m, yend = city),
+               colour = "#C7C7CC", linewidth = 0.9) +
+  geom_point(aes(fill = gender), shape = 21, colour = "white", size = 3.2, stroke = 0.5) +
+  geom_text(data = sp_dl, aes(x = dl_f - 1.8, y = city, label = sprintf("%.0f%%", dl_f)),
+            hjust = 1, size = 2.75, colour = series[2], fontface = "bold", family = text_font) +
+  geom_text(data = sp_dl, aes(x = dl_m + 1.8, y = city, label = sprintf("%.0f%%", dl_m)),
+            hjust = 0, size = 2.75, colour = series[1], fontface = "bold", family = text_font) +
+  scale_fill_manual(values = c(Male = series[1], Female = series[2])) +
+  scale_x_continuous(labels = fmt_pct, limits = c(-4, 96), breaks = seq(0, 75, 25)) +
+  labs(x = "Share of urban adults aged 18+ holding any driving licence", y = NULL,
+       title = "Female driving licences span 10-fold: 31% in Kochi vs 3% in Kolkata",
+       subtitle = "Male vs female adult driving-licence rates across 20 major Indian cities (ordered by female share).",
+       caption = "Source: NHTS 2025\u201326, NSO (urban adults aged 18+).") +
+  theme_nhts("x")
+```
+
+```{r fig-female-cities, fig.height = 6.6}
+wcf <- wc20[wc20$gender == "female", ]
+mf_est <- nhts_estimate(wcf, "m7", by = "city")
+
+f_tr <- aggregate(pct ~ city, data = mf_est[mf_est$m7 %in% c("Rail / metro", "Bus"), ], FUN = sum)
+f_tr <- merge(data.frame(city = core20), f_tr, by = "city", all.x = TRUE)
+f_tr$pct[is.na(f_tr$pct)] <- 0
+ord_f <- f_tr$city[order(f_tr$pct)]
+
+mf_est$city <- factor(mf_est$city, levels = ord_f)
+mf_est$txt_col <- ifelse(mf_est$m7 %in% c("Bicycle & other", "Auto-rickshaw"), ink, "white")
+f_rate_lbl <- prof20[match(ord_f, prof20$city), c("city", "f_wc_rate", "f_pass")]
+f_rate_lbl$city <- factor(f_rate_lbl$city, levels = ord_f)
+
+ggplot(mf_est, aes(pct, city, fill = m7)) +
+  geom_col(width = 0.72, colour = "white", linewidth = 0.4,
+           position = position_stack(reverse = TRUE)) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = ifelse(pct >= 10, sprintf("%.0f%%", pct), ""), group = m7, colour = txt_col),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = 2.75, fontface = "bold", family = text_font, show.legend = FALSE) +
+  geom_text(data = f_rate_lbl, aes(x = 102, y = city, label = sprintf("%.0f%% work", f_wc_rate)),
+            inherit.aes = FALSE, hjust = 0, size = 2.65, colour = ink3, family = text_font) +
+  scale_colour_identity() +
+  scale_fill_manual(values = mode_cols) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 118),
+                     breaks = seq(0, 100, 25), expand = c(0, 0)) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = "Primary mode share of female urban fixed-workplace commuters", y = NULL,
+       title = "Where buses vanish, working women walk or pay for auto-rickshaws",
+       subtitle = "Primary mode of women commuters, ordered by transit share. Right: % of women 18\u201359 who commute.",
+       caption = "Every city has n = 56 to 646 sampled female fixed-workplace commuters.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r fig-errands-speed, fig.height = 5.6}
+sp_df <- prof20[order(prof20$ot_spd), ]
+sp_df$city <- factor(sp_df$city, levels = sp_df$city)
+sp_df$hi <- ifelse(sp_df$ot_spd >= 15, "Fast (\u2265 15 km/h)",
+            ifelse(sp_df$ot_spd <= 10.5, "Slow (\u2264 10.5 km/h)", "Mid-range"))
+sp_df$hi <- factor(sp_df$hi, levels = c("Fast (\u2265 15 km/h)", "Mid-range", "Slow (\u2264 10.5 km/h)"))
+
+ggplot(sp_df, aes(ot_spd, city, fill = hi)) +
+  geom_col(width = 0.66) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.1f km/h (%.1f km)", ot_spd, ot_km)),
+            hjust = -0.1, size = 2.75, colour = ink2, family = text_font) +
+  scale_fill_manual(values = c("Fast (\u2265 15 km/h)" = series[3],
+                               "Mid-range" = series[1],
+                               "Slow (\u2264 10.5 km/h)" = series[2])) +
+  scale_x_continuous(limits = c(0, 24.5), breaks = seq(0, 20, 5), labels = fmt_kmh) +
+  labs(x = "Implied mean speed of outward non-work daily trips (km/h)", y = NULL,
+       title = "Everyday errand speeds double from Patna and Delhi to Chandigarh and Kochi",
+       subtitle = "Implied speed and mean one-way distance (in parentheses) of Block 8 outward trips across 20 cities.",
+       caption = "Excludes return-home legs and records with duration \u2264 0 or speed \u2265 100 km/h.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r fig-city-pca, fig.height = 5.8}
+vars <- c("wc_min", "wc_rs", "p_rail", "p_bus", "p_2w", "p_car",
+          "p_active", "dep_9_10", "hh_noveh", "dl_f")
+X <- scale(prof20[, vars])
+rownames(X) <- prof20$city
+
+pc  <- prcomp(X)
+if (pc$x["Mumbai Suburban", 1] < 0) { pc$x[, 1] <- -pc$x[, 1]; pc$rotation[, 1] <- -pc$rotation[, 1] }
+if (pc$x["Delhi NCT", 2] < 0)       { pc$x[, 2] <- -pc$x[, 2]; pc$rotation[, 2] <- -pc$rotation[, 2] }
+ve  <- round(100 * summary(pc)$importance[2, 1:2], 1)
+cl  <- cutree(hclust(dist(X), method = "ward.D2"), k = 4)
+
+cl_map <- setNames(character(4), as.character(1:4))
+cl_map[as.character(cl["Mumbai Suburban"])] <- "Rail & bus mass-transit megacities"
+cl_map[as.character(cl["Indore"])]          <- "Two-wheeler heartlands (late peak)"
+cl_map[as.character(cl["Ludhiana"])]        <- "Active-commute & low-spend cities"
+cl_map[!nzchar(cl_map)]                     <- "Multi-mode metros & regional hubs"
+
+arch_levels <- c(
+  "Rail & bus mass-transit megacities",
+  "Multi-mode metros & regional hubs",
+  "Two-wheeler heartlands (late peak)",
+  "Active-commute & low-spend cities"
+)
+
+pca_df <- data.frame(
+  city = prof20$city,
+  PC1 = pc$x[, 1],
+  PC2 = pc$x[, 2],
+  archetype = factor(cl_map[as.character(cl)], levels = arch_levels),
+  stringsAsFactors = FALSE
+)
+
+knitr::kable(round(pc$rotation[, 1:2], 2), col.names = c("PC1 (Mass transit)", "PC2 (Spend vs active)"))
+
+pdx <- setNames(rep(0, nrow(pca_df)), pca_df$city)
+pdy <- setNames(rep(0.24, nrow(pca_df)), pca_df$city)
+phj <- setNames(rep(0.5, nrow(pca_df)), pca_df$city)
+pdx["Bhopal"]          <- -0.14; pdy["Bhopal"]          <-  0.00; phj["Bhopal"]          <- 1
+pdx["Nagpur"]          <-  0.14; pdy["Nagpur"]          <-  0.10; phj["Nagpur"]          <- 0
+pdx["Guwahati"]        <- -0.12; pdy["Guwahati"]        <-  0.24; phj["Guwahati"]        <- 1
+pdx["Lucknow"]         <- -0.14; pdy["Lucknow"]         <-  0.06; phj["Lucknow"]         <- 1
+pdx["Coimbatore"]      <- -0.12; pdy["Coimbatore"]      <-  0.26; phj["Coimbatore"]      <- 1
+pdx["Bengaluru"]       <-  0.14; pdy["Bengaluru"]       <- -0.26; phj["Bengaluru"]       <- 0
+pdx["Hyderabad Metro"] <-  0.06; pdy["Hyderabad Metro"] <-  0.28; phj["Hyderabad Metro"] <- 0
+pdx["Pune"]            <-  0.14; pdy["Pune"]            <- -0.26; phj["Pune"]            <- 0
+pdx["Ahmadabad"]       <- -0.05; pdy["Ahmadabad"]       <- -0.42; phj["Ahmadabad"]       <- 0.5
+pdx["Jaipur"]          <- -0.04; pdy["Jaipur"]          <-  0.24; phj["Jaipur"]          <- 1
+pdx["Chennai"]         <-  0.14; pdy["Chennai"]         <- -0.24; phj["Chennai"]         <- 0
+pdx["Chandigarh"]      <- -0.02; pdy["Chandigarh"]      <-  0.30; phj["Chandigarh"]      <- 0.5
+pdx["Mumbai Suburban"] <- -0.12; pdy["Mumbai Suburban"] <-  0.28; phj["Mumbai Suburban"] <- 1
+pdx["Kolkata"]         <- -0.10; pdy["Kolkata"]         <- -0.28; phj["Kolkata"]         <- 1
+pdx["Delhi NCT"]       <- -0.12; pdy["Delhi NCT"]       <-  0.28; phj["Delhi NCT"]       <- 1
+pdx["Ludhiana"]        <-  0.14; pdy["Ludhiana"]        <-  0.00; phj["Ludhiana"]        <- 0
+pdx["Patna"]           <-  0.14; pdy["Patna"]           <-  0.00; phj["Patna"]           <- 0
+
+pca_df$lx <- pca_df$PC1 + pdx[pca_df$city]
+pca_df$ly <- pca_df$PC2 + pdy[pca_df$city]
+pca_df$hj <- phj[pca_df$city]
+
+ggplot(pca_df, aes(PC1, PC2, fill = archetype)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = ref_line, linewidth = 0.45) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = ref_line, linewidth = 0.45) +
+  geom_point(shape = 21, colour = "white", size = 3.8, stroke = 0.55) +
+  geom_text(aes(x = lx, y = ly, label = city, hjust = hj),
+            size = 2.85, colour = ink, family = text_font, show.legend = FALSE) +
+  scale_fill_manual(values = c(
+    "Rail & bus mass-transit megacities" = "#0e3d7e",
+    "Multi-mode metros & regional hubs"  = series[1],
+    "Two-wheeler heartlands (late peak)" = series[2],
+    "Active-commute & low-spend cities"  = series[3]
+  )) +
+  scale_x_continuous(limits = c(-3.4, 4.7), breaks = seq(-3, 4, 1)) +
+  scale_y_continuous(limits = c(-4.5, 2.5), breaks = seq(-4, 2, 1)) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = sprintf("PC1 (%.1f%% variance): two-wheeler heartlands \u2190  \u2192 rail/bus mass-transit megacities", ve[1]),
+       y = sprintf("PC2 (%.1f%% variance): walk/cycle \u2190  \u2192 high spend & cars", ve[2]),
+       title = "Two axes capture 56% of how India\u2019s 20 largest cities differ",
+       subtitle = "Standardised PCA and Ward clusters across 10 commute, mode, fleet, clock-time and licensing metrics.",
+       caption = "Note: Delhi NCT bridges multi-mode hubs and mass-transit megacities (high metro + high car & cost).\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y") +
+  theme(panel.grid.major.x = element_line(colour = hairline, linewidth = 0.35))
+```

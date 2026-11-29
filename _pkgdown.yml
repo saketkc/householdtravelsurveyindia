@@ -1,0 +1,157 @@
+url: https://householdtravelsurveyindia.saketlab.org
+
+development:
+  mode: auto
+
+template:
+  bootstrap: 5
+  light-switch: true
+  preset: default
+  bslib:
+    primary: "#1f7a6d"
+    secondary: "#6b7689"
+    body-bg: "#f8f7f9"
+    body-color: "#171923"
+    border-color: "#dcdae0"
+    border-radius: "6px"
+    font-size-base: "1rem"
+    headings-font-weight: "700"
+    base_font: {google: "Albert Sans"}
+    heading_font: {google: "Albert Sans"}
+    code_font: {google: "JetBrains Mono"}
+  includes:
+    in_header: |
+      <script>
+        (function(){
+          var stored = localStorage.getItem('bs-color-scheme');
+          if (!stored) {
+            stored = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-bs-theme', stored);
+        })();
+      </script>
+      <meta name="description" content="Read India's National Household Travel Survey (NSS 80th round, 2025-26) in R: commute times, costs, modes, departure times and maps.">
+
+home:
+  title: "householdtravelsurveyindia: India's National Household Travel Survey in R"
+  links:
+  - text: Get the data (MoSPI)
+    href: https://microdata.gov.in/NADA/index.php/catalog/310
+
+navbar:
+  structure:
+    left:  [articles, reference]
+    right: [search, github, lightswitch]
+  components:
+    articles:
+      text: Articles
+      menu:
+      - text: Reproduce the NHTS factsheet
+        href: articles/pib-factsheet.html
+      - text: Seven questions about how India travels
+        href: articles/questions.html
+      - text: How India's cities travel differently
+        href: articles/city-comparison.html
+      - text: A demographic and statistical analysis of India's travel
+        href: articles/demographic-analysis.html
+      - text: Methodological gaps and artefacts in the NHTS
+        href: articles/survey-artefacts.html
+    github:
+      icon: fab fa-github fa-lg
+      href: https://github.com/saketkc/householdtravelsurveyindia
+      aria-label: GitHub
+
+reference:
+- title: "Read"
+  contents:
+  - nhts_read
+  - nhts_download
+  - nhts_example
+  - age_group
+- title: "Estimate"
+  contents:
+  - nhts_estimate
+  - nhts_any_share
+- title: "Commutes and trips"
+  contents:
+  - commuters
+  - commute_time
+  - commute_cost
+  - departure_profile
+  - departure_band
+  - mode_share
+  - mode_group
+  - time_band
+  - trip_rate
+  - trip_purpose
+  - vehicle_ownership
+  - overnight_trips
+- title: "Map"
+  contents:
+  - attach_geometry
+  - nhts_districts
+  - add_district_names
+- title: "Utilities"
+  contents:
+  - weighted_mean
+  - weighted_share
+  - estimate_margins
+  - whipple_index
+  - myers_index
+  - clock_minutes
+  - clean_state_name
+  - format_hour_band
+  - short_mode_label
+  - add_mpce_groups
+  - attach_household
+  - attach_person
+  - add_household_commute_cost
+  - nhts_design
+  - tidy_svymean
+  - tidy_svyglm_term
+  - variance_decomposition
+  - daily_trip_curve
+  - hourly_departures
+  - vehicle_profile
+  - nhts_cities
+  - add_city_label
+  - city_profiles
+- title: "Group summaries"
+  contents:
+  - table_inventory
+  - weighted_total
+  - age_heaping
+  - mpce_summary
+  - commute_burden
+  - trip_participation
+  - has_record
+  - trip_summary
+  - workday_summary
+  - has_secondary_mode
+  - peak_band
+  - zero_fsu_excess
+  - overnight_recall_lag
+- title: "Plotting and maps"
+  contents:
+  - nhts_palette
+  - fmt_pct
+  - fmt_min
+  - fmt_rs
+  - fmt_kmh
+  - theme_nhts
+  - theme_nhts_map
+  - scale_fill_nhts_blues
+  - layer_states_outline
+  - nhts_state_map
+  - nhts_district_map
+- title: "Factsheet"
+  contents:
+  - pib_factsheet
+
+footer:
+  structure:
+    left: developed_by
+    right: built_with
+  components:
+    developed_by: "Developed by [Saket Choudhary](https://saketlab.org)"
+    built_with: "Built with [pkgdown](https://pkgdown.r-lib.org/)"

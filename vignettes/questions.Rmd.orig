@@ -1,0 +1,318 @@
+---
+title: "Seven questions about how India travels"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Seven questions about how India travels}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.path = "questions-",
+                      fig.width = 7.5, fig.height = 5.5, dpi = 300, dev = "ragg_png",
+                      out.width = "100%", fig.cap = "")
+```
+
+```{r setup, message = FALSE}
+library(householdtravelsurveyindia)
+library(ggplot2)
+path <- Sys.getenv("NHTS_PATH")
+min_n <- 50
+
+big <- data.frame(
+  state_code = c("27", "29", "33", "19", "36", "24", "27", "07"),
+  district = c("22", "18", "02", "16", "22", "07", "25", "05"),
+  city = c("Mumbai Suburban", "Bengaluru (Urban)", "Chennai", "Kolkata",
+           "Hyderabad", "Ahmadabad", "Pune", "New Delhi")
+)
+```
+
+```{r style, include = FALSE}
+pal_n <- nhts_palette("neutral")
+ink <- pal_n[["ink"]]; ink2 <- pal_n[["ink2"]]; ink3 <- pal_n[["ink3"]]
+hairline <- pal_n[["hairline"]]; baseline <- pal_n[["baseline"]]
+ref_line <- pal_n[["ref_line"]]; empty <- pal_n[["empty"]]
+blues <- nhts_palette("blues")
+series <- nhts_palette("series")
+text_font <- "SF Pro Text"
+title_font <- "SF Pro Display"
+```
+
+```{r q1-states}
+students <- commute_time("student", by = "state", path = path)
+workers <- commute_time("worker", by = "state", path = path)
+head(students[order(-students$mean_minutes), ], 8)
+head(workers[order(-workers$mean_minutes), ], 8)
+```
+
+```{r q1-student-map, fig.width = 6.5, fig.height = 8.2}
+nhts_state_map(students, "mean_minutes", "Students travel longest in Himachal Pradesh and the south",
+               "Students: average one-way minutes to reach the educational institution", "Average minutes")
+```
+
+```{r q1-districts}
+sd <- add_district_names(commute_time("student", by = "district", path = path))
+wd <- add_district_names(commute_time("worker", by = "district", path = path))
+sd <- sd[sd$n >= min_n, ]
+wd <- wd[wd$n >= min_n, ]
+head(sd[order(-sd$mean_minutes), c("state", "district_name", "mean_minutes", "pct_within_30", "n")], 10)
+head(wd[order(-wd$mean_minutes), c("state", "district_name", "mean_minutes", "pct_within_30", "n")], 10)
+```
+
+```{r q1-district-map, fig.width = 6.5, fig.height = 8.2}
+nhts_district_map(commute_time("student", by = "district", path = path), "mean_minutes",
+                  "Student trips by district",
+                  "Average one-way minutes to reach the educational institution", "Average minutes",
+                  min_n = min_n)
+```
+
+```{r q2}
+hours <- departure_profile("worker", by = c("sector", "district"), bands = "hour", path = path)
+hours <- hours[hours$sector == "Urban", ]
+national <- departure_profile("worker", by = "sector", bands = "hour", path = path)
+national <- national[national$sector == "Urban", ]
+national[national$pct > 2, c("departure_band", "pct")]
+peak <- national$departure_band[which.max(national$pct)]
+
+size <- aggregate(n ~ state_code + district, data = hours, FUN = sum)
+at_peak <- hours[hours$departure_band == peak, ]
+at_peak$urban_workers <- size$n[match(paste(at_peak$state_code, at_peak$district),
+                                      paste(size$state_code, size$district))]
+at_peak$index <- at_peak$pct / national$pct[national$departure_band == peak]
+own_peak <- peak_band(hours, c("state_code", "district"))
+at_peak$peak_hour <- own_peak$departure_band[match(paste(at_peak$state_code, at_peak$district),
+                                                   paste(own_peak$state_code, own_peak$district))]
+at_peak <- add_district_names(at_peak[at_peak$urban_workers >= 300, ])
+nrow(at_peak)
+cols <- c("state", "district_name", "pct", "index", "peak_hour", "total", "urban_workers")
+head(at_peak[order(-at_peak$index), cols], 12)
+head(at_peak[order(at_peak$index), cols], 8)
+head(at_peak[order(-at_peak$total), cols], 10)
+```
+
+```{r q2-map, fig.width = 6.5, fig.height = 8.2}
+peak_map <- at_peak
+peak_map$n <- peak_map$urban_workers
+nhts_district_map(
+  peak_map, "index", "Where the morning peak is sharpest",
+  "Share of urban workers leaving 08:01\u201309:00, relative to urban India average (= 1.0)",
+  "Peak concentration index",
+  min_n = min_n,
+  scale = scale_fill_stepsn(colours = c("#1757ac", "#6aabf1", "#cce3fd", "#d9d9d9",
+                                        "#f7c4c4", "#eb6263", "#c62f30"),
+                            breaks = c(0.6, 0.8, 0.95, 1.05, 1.2, 1.4), limits = c(0.3, 2),
+                            na.value = "#F5F5F7", name = "Peak concentration index (1.0 = national average)",
+                            guide = guide_coloursteps(title.position = "top", even.steps = TRUE)),
+  note = "Light grey: fewer than 300 sample urban workers, or no boundary.",
+  border = "#D8D8DD"
+)
+```
+
+```{r q3-states, fig.height = 9.2}
+sh <- departure_profile("worker", by = c("sector", "state"), bands = "hour", path = path)
+sh <- sh[as.integer(sh$departure_band) %in% 5:13, ]
+sh$state_lbl <- clean_state_name(sh$state)
+sh$state_lbl <- factor(sh$state_lbl, levels = rev(sort(unique(sh$state_lbl))))
+ggplot(sh, aes(departure_band, state_lbl, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  facet_wrap(~sector) +
+  scale_fill_nhts_blues("Share of workers departing",
+                        breaks = c(5, 10, 20, 30, 40, 50, 60), limits = c(0, 100),
+                        labels = fmt_pct) +
+  scale_x_discrete(labels = format_hour_band,
+                   breaks = c("05:00-06:00", "07:00-08:00", "09:00-10:00", "11:00-12:00")) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "In most states, workers leave between 8 and 9 AM",
+       subtitle = "Share of workers with a fixed workplace leaving in each hour, by state and sector.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("none") +
+  theme(legend.title = element_text(colour = ink2, size = 8.6, hjust = 0, margin = margin(b = 4)),
+        legend.key.width = unit(42, "pt"), legend.key.height = unit(7, "pt"),
+        axis.text.y = element_text(size = 8.2))
+```
+
+```{r q3-cities, fig.height = 5.2}
+city <- merge(hours, big, by = c("state_code", "district"))
+city <- city[as.integer(city$departure_band) %in% 5:13, ]
+ref <- national[as.integer(national$departure_band) %in% 5:13, c("departure_band", "pct")]
+ggplot(city, aes(departure_band, pct, group = city)) +
+  geom_line(data = ref, aes(group = 1), colour = "#C7C7CC", linewidth = 0.8) +
+  geom_line(colour = series[1], linewidth = 0.95) +
+  geom_point(shape = 21, fill = series[1], colour = "white", size = 2.2, stroke = 0.45) +
+  facet_wrap(~city, ncol = 4) +
+  scale_x_discrete(labels = format_hour_band, breaks = c("06:00-07:00", "08:00-09:00", "10:00-11:00")) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 54), expand = c(0, 0)) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "Bengaluru has the sharpest peak of the large cities",
+       subtitle = "Share of urban workers leaving in each hour. Grey line: all urban India.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+```{r q3-students}
+sts <- departure_profile("student", by = "sector", bands = "hour", path = path)
+sts[sts$pct > 2, c("sector", "departure_band", "pct")]
+```
+
+```{r q4-cities, fig.height = 9.0}
+um <- mode_share("worker", by = c("sector", "district"), path = path)
+um <- merge(um[um$sector == "Urban", ], big, by = c("state_code", "district"))
+um <- um[um$pct >= 3, ]
+um$mode_lbl <- short_mode_label(um$mode, title_case = TRUE)
+um$key <- paste(um$city, um$mode_lbl, sep = "___")
+um$key <- factor(um$key, levels = um$key[order(um$city, um$pct)])
+ggplot(um, aes(pct, key)) +
+  geom_col(fill = series[1], width = 0.62) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.0f%%", pct)), hjust = -0.22, size = 2.9, colour = ink2,
+            family = text_font) +
+  facet_wrap(~city, ncol = 2, scales = "free_y") +
+  scale_y_discrete(labels = fmt_key_label) +
+  scale_x_continuous(labels = fmt_pct, breaks = c(0, 25, 50), expand = expansion(mult = c(0, 0.16))) +
+  labs(x = NULL, y = NULL, title = "The two-wheeler leads in most large cities",
+       subtitle = "Share of urban workers using each mode (\u2265 3%). A worker can use two modes.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x") + theme(axis.text.x = element_blank(), panel.grid.major.x = element_blank())
+```
+
+```{r q4-time, fig.height = 5.4}
+w <- commuters("worker", path)
+w <- w[w$sector == "Urban", ]
+w$hour <- departure_band(w$leave_time, "hour")
+mt <- nhts_estimate(w, "mode_group", by = "hour")
+mt <- mt[as.integer(mt$hour) %in% 5:13, ]
+fold <- c("two-wheeler" = "Two-wheeler", walk = "Walk", bus = "Bus", bicycle = "Bicycle",
+          "auto-rickshaw" = "Auto-rickshaw", "metro/suburban rail/monorail/tram" = "Metro & rail",
+          rail = "Metro & rail", car = "Car", "cycle rickshaw" = "Other", water = "Other",
+          others = "Other")
+mt$mode <- factor(fold[as.character(mt$mode_group)], levels = unique(fold))
+mt8 <- aggregate(pct ~ hour + mode, data = mt, FUN = sum)
+ggplot(mt8, aes(hour, pct, fill = mode)) +
+  geom_col(width = 0.72, colour = "white", linewidth = 0.5) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  scale_fill_manual(values = setNames(series, levels(mt8$mode))) +
+  scale_x_discrete(labels = format_hour_band) +
+  scale_y_continuous(labels = fmt_pct, expand = expansion(mult = c(0, 0.02))) +
+  guides(fill = guide_legend(nrow = 1)) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "Two-wheelers dominate the peak; early leavers walk and take the bus",
+       subtitle = "Primary mode share of urban workers, by the hour they leave for work.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+```{r q4-state-map}
+sm <- mode_share("worker", by = c("sector", "state"), path = path)
+sm <- sm[sm$sector == "Urban", ]
+top <- sm[!duplicated(sm$state), ]
+top[order(top$state), c("state", "mode", "pct")]
+```
+
+```{r q5}
+commute_cost("student", by = "sector", path = path)
+commute_cost("worker", by = "sector", path = path)
+wc <- commute_cost("worker", by = c("sector", "gender"), path = path)
+wc[wc$gender != "transgender", ]
+sc <- commute_cost("student", by = "state", path = path)
+head(sc[order(-sc$mean_rs), ], 4)
+head(sc[order(sc$mean_rs), ], 4)
+wcs <- commute_cost("worker", by = "state", path = path)
+head(wcs[order(-wcs$mean_rs), ], 6)
+head(wcs[order(wcs$mean_rs), ], 6)
+```
+
+```{r q5-map, fig.width = 6.5, fig.height = 8.2}
+nhts_state_map(wcs, "mean_rs", "Commutes cost most in Arunachal Pradesh, Delhi and Goa",
+               "Workers: average monthly cost of the trip to work and back", "Rs per month")
+```
+
+```{r q5-mode}
+w <- commuters("worker", path)
+cm <- nhts_estimate(w, "cost_both_rs", by = "mode_group")
+cm[cm$n >= min_n, c("mode_group", "mean", "n")]
+```
+
+```{r q6}
+commute_time("student", by = "sector", path = path)
+commute_time("worker", by = "sector", path = path)
+commute_time("worker", by = "sector", distribution = TRUE, path = path)
+```
+
+```{r q6-states, fig.height = 8.8}
+ws <- commute_time("worker", by = c("sector", "state"), path = path)
+ws <- ws[ws$n >= min_n, ]
+both <- intersect(ws$state[ws$sector == "Rural"], ws$state[ws$sector == "Urban"])
+ws <- ws[ws$state %in% both, ]
+ws$state_lbl <- clean_state_name(ws$state)
+urban <- ws[ws$sector == "Urban", ]
+ws$state_lbl <- factor(ws$state_lbl, levels = urban$state_lbl[order(urban$mean_minutes)])
+span <- reshape(ws[c("state_lbl", "sector", "mean_minutes")], idvar = "state_lbl", timevar = "sector",
+                direction = "wide")
+ggplot(ws, aes(mean_minutes, state_lbl)) +
+  geom_segment(data = span, aes(x = mean_minutes.Rural, xend = mean_minutes.Urban, yend = state_lbl),
+               colour = "#C7C7CC", linewidth = 0.85) +
+  geom_point(aes(fill = sector), shape = 21, colour = "white", size = 3.0, stroke = 0.45) +
+  scale_fill_manual(values = c(Rural = series[1], Urban = series[2])) +
+  scale_x_continuous(labels = fmt_min) +
+  labs(x = NULL, y = NULL, title = "Urban commutes are not always longer",
+       subtitle = "Workers: average one-way minutes to the fixed workplace, by state and sector.",
+       caption = "States with n \u2265 50 in both sectors (ordered by urban commute time). Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r q6-cities}
+ct <- commute_time("worker", by = c("sector", "district"), path = path)
+ct <- merge(ct[ct$sector == "Urban", ], big, by = c("state_code", "district"))
+ct[order(-ct$mean_minutes), c("city", "mean_minutes", "pct_within_30", "n")]
+st <- commute_time("student", by = c("sector", "district"), path = path)
+st <- merge(st[st$sector == "Urban", ], big, by = c("state_code", "district"))
+st[order(-st$mean_minutes), c("city", "mean_minutes", "pct_within_30", "n")]
+```
+
+```{r q6-map, fig.width = 6.5, fig.height = 8.2}
+nhts_district_map(commute_time("worker", by = "district", path = path), "mean_minutes",
+                  "Commutes are longest near Mumbai and Kolkata",
+                  "Workers: average one-way minutes to reach the fixed workplace. Nagaland is also high.",
+                  "Average minutes", min_n = min_n)
+```
+
+```{r q7}
+subset(trip_rate("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)[c("gender", "age_group", "pct", "n")]
+subset(trip_rate("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)[c("gender", "age_group", "pct", "n")]
+subset(commute_time("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+subset(commute_cost("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+subset(commute_time("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+subset(commute_cost("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+```
+
+```{r q7-modes, fig.height = 5.2}
+gm <- subset(mode_share("worker", by = c("sector", "gender"), path = path),
+             gender %in% c("male", "female") & n >= min_n & pct >= 2)
+gm$mode <- short_mode_label(gm$mode, title_case = TRUE)
+gm$mode <- factor(gm$mode, levels = names(sort(tapply(gm$pct, gm$mode, sum))))
+gm$gender <- factor(gm$gender, levels = c("female", "male"))
+ggplot(gm, aes(pct, mode, fill = gender)) +
+  geom_col(position = position_dodge(width = 0.78, preserve = "single"), width = 0.7) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.0f%%", pct)), position = position_dodge(width = 0.78, preserve = "single"),
+            hjust = -0.18, size = 2.8, colour = ink2, family = text_font) +
+  facet_wrap(~sector) +
+  scale_fill_manual(values = c(male = series[1], female = series[2]),
+                    labels = c(male = "Male", female = "Female")) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 76), expand = c(0, 0)) +
+  labs(x = NULL, y = NULL, title = "Women walk and ride buses; men ride two-wheelers",
+       subtitle = "Share of workers using each mode (\u2265 2%), by sector and gender. A worker can use two modes.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+sm <- subset(mode_share("student", by = c("gender", "age_group"), path = path),
+             gender %in% c("male", "female") & n >= min_n)
+sm[sm$mode %in% c("walk", "bicycle", "bus", "two-wheeler", "auto-rickshaw"),
+   c("gender", "age_group", "mode", "pct")]
+```

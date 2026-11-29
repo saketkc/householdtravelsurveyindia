@@ -1,0 +1,674 @@
+---
+title: "Seven questions about how India travels"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Seven questions about how India travels}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- source md5: dd8e3140e3e860805d6ad032d859100a -->
+
+
+
+
+``` r
+library(householdtravelsurveyindia)
+library(ggplot2)
+path <- Sys.getenv("NHTS_PATH")
+min_n <- 50
+
+big <- data.frame(
+  state_code = c("27", "29", "33", "19", "36", "24", "27", "07"),
+  district = c("22", "18", "02", "16", "22", "07", "25", "05"),
+  city = c("Mumbai Suburban", "Bengaluru (Urban)", "Chennai", "Kolkata",
+           "Hyderabad", "Ahmadabad", "Pune", "New Delhi")
+)
+```
+
+
+
+
+``` r
+students <- commute_time("student", by = "state", path = path)
+workers <- commute_time("worker", by = "state", path = path)
+head(students[order(-students$mean_minutes), ], 8)
+#>               state mean_minutes pct_within_30     n
+#> 2  Himachal Pradesh     31.08960      70.03918  2179
+#> 31           Kerala     27.38619      78.07070  8002
+#> 32        Tamilnadu     26.50275      80.14548 11851
+#> 27   Andhra Pradesh     26.08168      80.85537  7112
+#> 35        Telangana     25.65531      80.50052  7632
+#> 26      Maharashtra     25.49374      82.89092 19594
+#> 33        Puduchery     24.95044      79.92940   260
+#> 11           Sikkim     24.35362      85.10332   770
+head(workers[order(-workers$mean_minutes), ], 8)
+#>               state mean_minutes pct_within_30     n
+#> 13         Nagaland     37.16082      45.26517  3199
+#> 7             Delhi     34.53357      62.50000  5834
+#> 19      West Bengal     31.62714      73.99317 13938
+#> 2  Himachal Pradesh     30.41302      71.61841  1996
+#> 26      Maharashtra     29.57822      74.23909 29984
+#> 29              Goa     29.10059      73.81164   738
+#> 31           Kerala     28.61111      74.65255  7961
+#> 32        Tamilnadu     27.92445      77.49273 17162
+```
+
+
+``` r
+nhts_state_map(students, "mean_minutes", "Students travel longest in Himachal Pradesh and the south",
+               "Students: average one-way minutes to reach the educational institution", "Average minutes")
+```
+
+<img src="questions-q1-student-map-1.png" alt="" width="100%" />
+
+
+``` r
+sd <- add_district_names(commute_time("student", by = "district", path = path))
+wd <- add_district_names(commute_time("worker", by = "district", path = path))
+sd <- sd[sd$n >= min_n, ]
+wd <- wd[wd$n >= min_n, ]
+head(sd[order(-sd$mean_minutes), c("state", "district_name", "mean_minutes", "pct_within_30", "n")], 10)
+#>                state  district_name mean_minutes pct_within_30   n
+#> 66       Uttarakhand      Champawat     38.55383      51.89731 156
+#> 65       Uttarakhand         Almora     38.20449      49.98852 276
+#> 661        Karnataka Chamarajanagar     36.44807      54.95212 127
+#> 63       Uttarakhand    Pithoragarh     35.30947      54.77055 345
+#> 21  Himachal Pradesh         Chamba     35.07529      57.07071 152
+#> 740        Telangana    Mahabubabad     34.49528      52.26086 166
+#> 22  Himachal Pradesh         Kangra     34.12971      62.66832 280
+#> 26  Himachal Pradesh       Hamirpur     33.36760      60.58453 142
+#> 678           Kerala       Thrissur     33.13823      67.41476 772
+#> 28  Himachal Pradesh       Bilaspur     33.10475      73.54717 135
+head(wd[order(-wd$mean_minutes), c("state", "district_name", "mean_minutes", "pct_within_30", "n")], 10)
+#>           state              district_name mean_minutes pct_within_30    n
+#> 597 Maharashtra                      Thane     51.18874      37.68147 2629
+#> 285    Nagaland                        Mon     49.10249      14.20160  422
+#> 299    Nagaland                     Noklak     46.12884      49.96669  165
+#> 392 West Bengal South Twenty Four Parganas     45.47537      55.78688 1181
+#> 611 Maharashtra                    Palghar     45.35262      51.33036  793
+#> 599 Maharashtra                     Raigad     44.97174      47.90612  826
+#> 291    Nagaland                   Tuensang     43.30109      16.20749  248
+#> 290    Nagaland                       Phek     42.68042      30.53809  310
+#> 293    Nagaland                    Kiphire     42.17376      39.30462  150
+#> 102       Delhi                 South East     41.87414      51.81305  213
+```
+
+
+``` r
+nhts_district_map(commute_time("student", by = "district", path = path), "mean_minutes",
+                  "Student trips by district",
+                  "Average one-way minutes to reach the educational institution", "Average minutes",
+                  min_n = min_n)
+#> 3 district(s) without a matching boundary: Madhya Pradesh: Maihar; Madhya Pradesh: Mauganj; Madhya Pradesh: Pandhurna
+```
+
+<img src="questions-q1-district-map-1.png" alt="" width="100%" />
+
+
+``` r
+hours <- departure_profile("worker", by = c("sector", "district"), bands = "hour", path = path)
+hours <- hours[hours$sector == "Urban", ]
+national <- departure_profile("worker", by = "sector", bands = "hour", path = path)
+national <- national[national$sector == "Urban", ]
+national[national$pct > 2, c("departure_band", "pct")]
+#>    departure_band       pct
+#> 30    05:00-06:00  2.580460
+#> 31    06:00-07:00  5.979101
+#> 32    07:00-08:00 19.085436
+#> 33    08:00-09:00 41.651034
+#> 34    09:00-10:00 22.912717
+#> 35    10:00-11:00  3.365708
+peak <- national$departure_band[which.max(national$pct)]
+
+size <- aggregate(n ~ state_code + district, data = hours, FUN = sum)
+at_peak <- hours[hours$departure_band == peak, ]
+at_peak$urban_workers <- size$n[match(paste(at_peak$state_code, at_peak$district),
+                                      paste(size$state_code, size$district))]
+at_peak$index <- at_peak$pct / national$pct[national$departure_band == peak]
+own_peak <- peak_band(hours, c("state_code", "district"))
+at_peak$peak_hour <- own_peak$departure_band[match(paste(at_peak$state_code, at_peak$district),
+                                                   paste(own_peak$state_code, own_peak$district))]
+at_peak <- add_district_names(at_peak[at_peak$urban_workers >= 300, ])
+nrow(at_peak)
+#> [1] 88
+cols <- c("state", "district_name", "pct", "index", "peak_hour", "total", "urban_workers")
+head(at_peak[order(-at_peak$index), cols], 12)
+#>                   state district_name      pct    index   peak_hour     total
+#> 6367             Punjab      Amritsar 73.93830 1.775185 08:00-09:00 129946.57
+#> 11643         Tamilnadu         Salem 68.92321 1.654778 08:00-09:00 315849.58
+#> 6132    Jammu & Kashmir      Srinagar 62.59841 1.502926 08:00-09:00  45262.24
+#> 8300            Mizoram        Aizwal 61.63258 1.479737 08:00-09:00  31605.07
+#> 8083  Arunachal Pradesh    Papum Pare 60.36974 1.449418 08:00-09:00  13436.30
+#> 11059    Andhra Pradesh           Ntr 55.81362 1.340030 08:00-09:00 189509.66
+#> 11525            Kerala     Alappuzha 53.79046 1.291456 08:00-09:00 108132.16
+#> 6180    Jammu & Kashmir         Jammu 53.40054 1.282094 08:00-09:00 107088.73
+#> 6749              Delhi          East 53.06422 1.274019 08:00-09:00 166434.74
+#> 6688            Haryana     Faridabad 53.04538 1.273567 08:00-09:00 281318.15
+#> 11544            Kerala        Kollam 51.89957 1.246057 08:00-09:00 110689.32
+#> 6431         Chandigarh    Chandigarh 51.52698 1.237112 08:00-09:00 158245.61
+#>       urban_workers
+#> 6367            423
+#> 11643           602
+#> 6132            308
+#> 8300            320
+#> 8083            410
+#> 11059           473
+#> 11525           391
+#> 6180            392
+#> 6749            528
+#> 6688            614
+#> 11544           390
+#> 6431            618
+head(at_peak[order(at_peak$index), cols], 8)
+#>                state district_name      pct     index   peak_hour     total
+#> 10493    Maharashtra        Nagpur 22.35834 0.5368016 09:00-10:00 150806.52
+#> 8823     West Bengal        Howrah 24.67699 0.5924701 07:00-08:00 119383.39
+#> 9420    Chhattisgarh        Raipur 24.71796 0.5934536 09:00-10:00  50228.58
+#> 9779  Madhya Pradesh        Indore 24.89434 0.5976884 09:00-10:00 119535.67
+#> 10156        Gujarat      Jamnagar 25.61636 0.6150233 09:00-10:00  39814.81
+#> 10300        Gujarat        Valsad 26.62325 0.6391978 07:00-08:00  83307.41
+#> 10434    Maharashtra       Jalgaon 26.67914 0.6405398 09:00-10:00  55941.46
+#> 7542   Uttar Pradesh     Prayagraj 28.02089 0.6727538 09:00-10:00  42341.56
+#>       urban_workers
+#> 10493           957
+#> 8823            800
+#> 9420            837
+#> 9779            778
+#> 10156           307
+#> 10300           370
+#> 10434           429
+#> 7542            319
+head(at_peak[order(-at_peak$total), cols], 10)
+#>               state              district_name      pct     index   peak_hour
+#> 11218     Karnataka          Bengaluru (Urban) 48.24732 1.1583704 08:00-09:00
+#> 11586     Tamilnadu                    Chennai 45.25815 1.0866032 08:00-09:00
+#> 10630   Maharashtra                      Thane 47.48905 1.1401650 08:00-09:00
+#> 10651   Maharashtra            Mumbai Suburban 45.49893 1.0923841 08:00-09:00
+#> 12189     Telangana                 Rangareddy 49.07079 1.1781409 08:00-09:00
+#> 10317       Gujarat                      Surat 34.70638 0.8332659 08:00-09:00
+#> 10691   Maharashtra                       Pune 32.92936 0.7906013 08:00-09:00
+#> 10114       Gujarat                  Ahmadabad 33.70089 0.8091249 08:00-09:00
+#> 8772    West Bengal North Twenty Four Parganas 36.50478 0.8764435 08:00-09:00
+#> 7232  Uttar Pradesh                  Ghaziabad 45.83813 1.1005280 08:00-09:00
+#>           total urban_workers
+#> 11218 1586051.5          2939
+#> 11586 1066416.5          2355
+#> 10630 1056004.7          2326
+#> 10651 1023359.9          4378
+#> 12189  925711.5          2198
+#> 10317  690501.7          2708
+#> 10691  548663.5          1546
+#> 10114  451914.0          2320
+#> 8772   439899.8          1377
+#> 7232   329050.0          1115
+```
+
+
+``` r
+peak_map <- at_peak
+peak_map$n <- peak_map$urban_workers
+nhts_district_map(
+  peak_map, "index", "Where the morning peak is sharpest",
+  "Share of urban workers leaving 08:01\u201309:00, relative to urban India average (= 1.0)",
+  "Peak concentration index",
+  min_n = min_n,
+  scale = scale_fill_stepsn(colours = c("#1757ac", "#6aabf1", "#cce3fd", "#d9d9d9",
+                                        "#f7c4c4", "#eb6263", "#c62f30"),
+                            breaks = c(0.6, 0.8, 0.95, 1.05, 1.2, 1.4), limits = c(0.3, 2),
+                            na.value = "#F5F5F7", name = "Peak concentration index (1.0 = national average)",
+                            guide = guide_coloursteps(title.position = "top", even.steps = TRUE)),
+  note = "Light grey: fewer than 300 sample urban workers, or no boundary.",
+  border = "#D8D8DD"
+)
+```
+
+<img src="questions-q2-map-1.png" alt="" width="100%" />
+
+
+``` r
+sh <- departure_profile("worker", by = c("sector", "state"), bands = "hour", path = path)
+sh <- sh[as.integer(sh$departure_band) %in% 5:13, ]
+sh$state_lbl <- clean_state_name(sh$state)
+sh$state_lbl <- factor(sh$state_lbl, levels = rev(sort(unique(sh$state_lbl))))
+ggplot(sh, aes(departure_band, state_lbl, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  facet_wrap(~sector) +
+  scale_fill_nhts_blues("Share of workers departing",
+                        breaks = c(5, 10, 20, 30, 40, 50, 60), limits = c(0, 100),
+                        labels = fmt_pct) +
+  scale_x_discrete(labels = format_hour_band,
+                   breaks = c("05:00-06:00", "07:00-08:00", "09:00-10:00", "11:00-12:00")) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "In most states, workers leave between 8 and 9 AM",
+       subtitle = "Share of workers with a fixed workplace leaving in each hour, by state and sector.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("none") +
+  theme(legend.title = element_text(colour = ink2, size = 8.6, hjust = 0, margin = margin(b = 4)),
+        legend.key.width = unit(42, "pt"), legend.key.height = unit(7, "pt"),
+        axis.text.y = element_text(size = 8.2))
+```
+
+<img src="questions-q3-states-1.png" alt="" width="100%" />
+
+
+``` r
+city <- merge(hours, big, by = c("state_code", "district"))
+city <- city[as.integer(city$departure_band) %in% 5:13, ]
+ref <- national[as.integer(national$departure_band) %in% 5:13, c("departure_band", "pct")]
+ggplot(city, aes(departure_band, pct, group = city)) +
+  geom_line(data = ref, aes(group = 1), colour = "#C7C7CC", linewidth = 0.8) +
+  geom_line(colour = series[1], linewidth = 0.95) +
+  geom_point(shape = 21, fill = series[1], colour = "white", size = 2.2, stroke = 0.45) +
+  facet_wrap(~city, ncol = 4) +
+  scale_x_discrete(labels = format_hour_band, breaks = c("06:00-07:00", "08:00-09:00", "10:00-11:00")) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 54), expand = c(0, 0)) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "Bengaluru has the sharpest peak of the large cities",
+       subtitle = "Share of urban workers leaving in each hour. Grey line: all urban India.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+<img src="questions-q3-cities-1.png" alt="" width="100%" />
+
+
+``` r
+sts <- departure_profile("student", by = "sector", bands = "hour", path = path)
+sts[sts$pct > 2, c("sector", "departure_band", "pct")]
+#>    sector departure_band       pct
+#> 7   Rural    06:00-07:00  9.817587
+#> 8   Rural    07:00-08:00 24.851519
+#> 9   Rural    08:00-09:00 36.207667
+#> 10  Rural    09:00-10:00 22.347873
+#> 11  Rural    10:00-11:00  4.974205
+#> 23  Urban    06:00-07:00 12.145599
+#> 24  Urban    07:00-08:00 30.255595
+#> 25  Urban    08:00-09:00 34.680432
+#> 26  Urban    09:00-10:00 14.102257
+#> 27  Urban    10:00-11:00  4.235561
+#> 28  Urban    11:00-12:00  2.753415
+```
+
+
+``` r
+um <- mode_share("worker", by = c("sector", "district"), path = path)
+um <- merge(um[um$sector == "Urban", ], big, by = c("state_code", "district"))
+um <- um[um$pct >= 3, ]
+um$mode_lbl <- short_mode_label(um$mode, title_case = TRUE)
+um$key <- paste(um$city, um$mode_lbl, sep = "___")
+um$key <- factor(um$key, levels = um$key[order(um$city, um$pct)])
+ggplot(um, aes(pct, key)) +
+  geom_col(fill = series[1], width = 0.62) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.0f%%", pct)), hjust = -0.22, size = 2.9, colour = ink2,
+            family = text_font) +
+  facet_wrap(~city, ncol = 2, scales = "free_y") +
+  scale_y_discrete(labels = fmt_key_label) +
+  scale_x_continuous(labels = fmt_pct, breaks = c(0, 25, 50), expand = expansion(mult = c(0, 0.16))) +
+  labs(x = NULL, y = NULL, title = "The two-wheeler leads in most large cities",
+       subtitle = "Share of urban workers using each mode (\u2265 3%). A worker can use two modes.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x") + theme(axis.text.x = element_blank(), panel.grid.major.x = element_blank())
+```
+
+<img src="questions-q4-cities-1.png" alt="" width="100%" />
+
+
+``` r
+w <- commuters("worker", path)
+w <- w[w$sector == "Urban", ]
+w$hour <- departure_band(w$leave_time, "hour")
+mt <- nhts_estimate(w, "mode_group", by = "hour")
+mt <- mt[as.integer(mt$hour) %in% 5:13, ]
+fold <- c("two-wheeler" = "Two-wheeler", walk = "Walk", bus = "Bus", bicycle = "Bicycle",
+          "auto-rickshaw" = "Auto-rickshaw", "metro/suburban rail/monorail/tram" = "Metro & rail",
+          rail = "Metro & rail", car = "Car", "cycle rickshaw" = "Other", water = "Other",
+          others = "Other")
+mt$mode <- factor(fold[as.character(mt$mode_group)], levels = unique(fold))
+mt8 <- aggregate(pct ~ hour + mode, data = mt, FUN = sum)
+ggplot(mt8, aes(hour, pct, fill = mode)) +
+  geom_col(width = 0.72, colour = "white", linewidth = 0.5) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  scale_fill_manual(values = setNames(series, levels(mt8$mode))) +
+  scale_x_discrete(labels = format_hour_band) +
+  scale_y_continuous(labels = fmt_pct, expand = expansion(mult = c(0, 0.02))) +
+  guides(fill = guide_legend(nrow = 1)) +
+  labs(x = "Hour of leaving for work (7\u20138 = 07:01 to 08:00)", y = NULL,
+       title = "Two-wheelers dominate the peak; early leavers walk and take the bus",
+       subtitle = "Primary mode share of urban workers, by the hour they leave for work.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+<img src="questions-q4-time-1.png" alt="" width="100%" />
+
+
+``` r
+sm <- mode_share("worker", by = c("sector", "state"), path = path)
+sm <- sm[sm$sector == "Urban", ]
+top <- sm[!duplicated(sm$state), ]
+top[order(top$state), c("state", "mode", "pct")]
+#>                           state        mode      pct
+#> 306             Jammu & Kashmir two-wheeler 32.23903
+#> 315            Himachal Pradesh        walk 45.57844
+#> 321                      Punjab two-wheeler 54.29644
+#> 331                  Chandigarh two-wheeler 44.61641
+#> 338                 Uttarakhand two-wheeler 51.13202
+#> 348                     Haryana two-wheeler 40.36153
+#> 358                       Delhi two-wheeler 42.47226
+#> 368                   Rajasthan two-wheeler 63.02864
+#> 378               Uttar Pradesh two-wheeler 50.44738
+#> 389                       Bihar two-wheeler 37.48993
+#> 399                      Sikkim         car 50.94464
+#> 403           Arunachal Pradesh two-wheeler 45.25664
+#> 411                    Nagaland         car 40.20976
+#> 417                     Manipur two-wheeler 49.44006
+#> 425                     Mizoram two-wheeler 79.75679
+#> 432                     Tripura two-wheeler 43.40315
+#> 440                   Meghalaya        walk 41.43043
+#> 446                       Assam two-wheeler 57.47922
+#> 456                 West Bengal     bicycle 24.53525
+#> 467                   Jharkhand two-wheeler 57.69542
+#> 477                      Odisha two-wheeler 60.86634
+#> 486                Chhattisgarh two-wheeler 57.80581
+#> 496              Madhya Pradesh two-wheeler 58.10448
+#> 506                     Gujarat two-wheeler 56.41018
+#> 517 D & N. Haveli & Daman & Diu        walk 43.76558
+#> 524                 Maharashtra two-wheeler 46.92707
+#> 534              Andhra Pradesh two-wheeler 64.02082
+#> 544                   Karnataka two-wheeler 54.53747
+#> 554                         Goa two-wheeler 60.64637
+#> 561                 Lakshadweep two-wheeler 72.56296
+#> 566                      Kerala two-wheeler 55.19653
+#> 576                   Tamilnadu two-wheeler 62.57137
+#> 587                   Puduchery two-wheeler 93.49073
+#> 593         Andaman & N. Island two-wheeler 62.99615
+#> 599                   Telangana two-wheeler 66.16151
+#> 609                      Ladakh         bus 34.82454
+```
+
+
+``` r
+commute_cost("student", by = "sector", path = path)
+#>   sector  mean_rs      n
+#> 1  Rural 360.9218 188582
+#> 2  Urban 617.2168 114976
+commute_cost("worker", by = "sector", path = path)
+#>   sector   mean_rs      n
+#> 1  Rural  611.6896 180437
+#> 2  Urban 1044.3392 143030
+wc <- commute_cost("worker", by = c("sector", "gender"), path = path)
+wc[wc$gender != "transgender", ]
+#>   sector gender   mean_rs      n
+#> 1  Rural   male  673.6097 150090
+#> 2  Rural female  307.4966  30331
+#> 4  Urban   male 1075.5692 120987
+#> 5  Urban female  883.6397  22027
+sc <- commute_cost("student", by = "state", path = path)
+head(sc[order(-sc$mean_rs), ], 4)
+#>         state   mean_rs    n
+#> 4  Chandigarh 1070.2951  261
+#> 15    Mizoram  928.2871  319
+#> 13   Nagaland  863.7831 1705
+#> 29        Goa  862.0374  436
+head(sc[order(sc$mean_rs), ], 4)
+#>            state   mean_rs     n
+#> 30   Lakshadweep  75.74807   247
+#> 10         Bihar 219.38849 30435
+#> 9  Uttar Pradesh 271.40275 55763
+#> 17     Meghalaya 285.15028  4458
+wcs <- commute_cost("worker", by = "state", path = path)
+head(wcs[order(-wcs$mean_rs), ], 6)
+#>                state  mean_rs    n
+#> 12 Arunachal Pradesh 2139.793 3732
+#> 7              Delhi 2038.169 5834
+#> 29               Goa 1873.750  738
+#> 36            Ladakh 1530.950  592
+#> 15           Mizoram 1506.612 1329
+#> 31            Kerala 1415.273 7961
+head(wcs[order(wcs$mean_rs), ], 6)
+#>             state  mean_rs     n
+#> 30    Lakshadweep 347.9824   190
+#> 23 Madhya Pradesh 428.0828 26502
+#> 10          Bihar 469.3897 17843
+#> 17      Meghalaya 479.4739  2515
+#> 16        Tripura 506.4723  1225
+#> 20      Jharkhand 532.3095  7572
+```
+
+
+``` r
+nhts_state_map(wcs, "mean_rs", "Commutes cost most in Arunachal Pradesh, Delhi and Goa",
+               "Workers: average monthly cost of the trip to work and back", "Rs per month")
+```
+
+<img src="questions-q5-map-1.png" alt="" width="100%" />
+
+
+``` r
+w <- commuters("worker", path)
+cm <- nhts_estimate(w, "cost_both_rs", by = "mode_group")
+cm[cm$n >= min_n, c("mode_group", "mean", "n")]
+#>                           mode_group       mean      n
+#> 1                               walk    2.62562  90452
+#> 2                            bicycle   32.03682  23823
+#> 3                     cycle rickshaw  493.37273    491
+#> 4                        two-wheeler 1090.47199 148830
+#> 5                                car 2869.48609  13276
+#> 6                      auto-rickshaw 1038.32870  16684
+#> 7                                bus 1131.01107  19762
+#> 8  metro/suburban rail/monorail/tram 1571.32579   6418
+#> 9                               rail 1515.02980    771
+#> 10                             water  975.16122     57
+#> 11                            others  520.90594   2903
+```
+
+
+``` r
+commute_time("student", by = "sector", path = path)
+#>   sector mean_minutes pct_within_30      n
+#> 1  Rural     23.13624      86.58344 188582
+#> 2  Urban     21.99304      89.62382 114976
+commute_time("worker", by = "sector", path = path)
+#>   sector mean_minutes pct_within_30      n
+#> 1  Rural     23.49553      86.06831 180437
+#> 2  Urban     26.81515      79.33826 143030
+commute_time("worker", by = "sector", distribution = TRUE, path = path)
+#>    sector         time_band         pct       total      n
+#> 1   Rural      up to 30 min 86.06830609 98764921.22 155353
+#> 2   Rural         30-60 min 11.83027567 13575453.01  21453
+#> 3   Rural         60-90 min  1.41452227  1623189.61   2530
+#> 4   Rural        90-120 min  0.46203475   530193.14    787
+#> 5   Rural       120-150 min  0.12918533   148242.48    183
+#> 6   Rural       150-180 min  0.06480140    74360.77     91
+#> 7   Rural more than 180 min  0.03087449    35429.03     40
+#> 8   Urban      up to 30 min 79.33826326 60910050.65 118158
+#> 9   Urban         30-60 min 16.56604149 12718181.43  20133
+#> 10  Urban         60-90 min  2.98102670  2288611.82   3433
+#> 11  Urban        90-120 min  0.83921624   644288.16    963
+#> 12  Urban       120-150 min  0.16710792   128293.10    204
+#> 13  Urban       150-180 min  0.07488687    57492.60     94
+#> 14  Urban more than 180 min  0.03345752    25686.21     45
+```
+
+
+``` r
+ws <- commute_time("worker", by = c("sector", "state"), path = path)
+ws <- ws[ws$n >= min_n, ]
+both <- intersect(ws$state[ws$sector == "Rural"], ws$state[ws$sector == "Urban"])
+ws <- ws[ws$state %in% both, ]
+ws$state_lbl <- clean_state_name(ws$state)
+urban <- ws[ws$sector == "Urban", ]
+ws$state_lbl <- factor(ws$state_lbl, levels = urban$state_lbl[order(urban$mean_minutes)])
+span <- reshape(ws[c("state_lbl", "sector", "mean_minutes")], idvar = "state_lbl", timevar = "sector",
+                direction = "wide")
+ggplot(ws, aes(mean_minutes, state_lbl)) +
+  geom_segment(data = span, aes(x = mean_minutes.Rural, xend = mean_minutes.Urban, yend = state_lbl),
+               colour = "#C7C7CC", linewidth = 0.85) +
+  geom_point(aes(fill = sector), shape = 21, colour = "white", size = 3.0, stroke = 0.45) +
+  scale_fill_manual(values = c(Rural = series[1], Urban = series[2])) +
+  scale_x_continuous(labels = fmt_min) +
+  labs(x = NULL, y = NULL, title = "Urban commutes are not always longer",
+       subtitle = "Workers: average one-way minutes to the fixed workplace, by state and sector.",
+       caption = "States with n \u2265 50 in both sectors (ordered by urban commute time). Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="questions-q6-states-1.png" alt="" width="100%" />
+
+
+``` r
+ct <- commute_time("worker", by = c("sector", "district"), path = path)
+ct <- merge(ct[ct$sector == "Urban", ], big, by = c("state_code", "district"))
+ct[order(-ct$mean_minutes), c("city", "mean_minutes", "pct_within_30", "n")]
+#>                city mean_minutes pct_within_30    n
+#> 2           Kolkata     34.93314      58.56518 1072
+#> 4   Mumbai Suburban     33.88712      57.10395 4378
+#> 8         Hyderabad     31.42924      72.33801  130
+#> 1         New Delhi     30.94195      72.07210  189
+#> 5              Pune     29.78020      71.90601 1546
+#> 7           Chennai     28.99551      74.74552 2355
+#> 6 Bengaluru (Urban)     28.42800      73.86485 2939
+#> 3         Ahmadabad     24.29654      83.37257 2320
+st <- commute_time("student", by = c("sector", "district"), path = path)
+st <- merge(st[st$sector == "Urban", ], big, by = c("state_code", "district"))
+st[order(-st$mean_minutes), c("city", "mean_minutes", "pct_within_30", "n")]
+#>                city mean_minutes pct_within_30    n
+#> 8         Hyderabad     26.62153      87.45826   59
+#> 5              Pune     25.09368      85.16886  790
+#> 6 Bengaluru (Urban)     24.36387      84.28754 1131
+#> 2           Kolkata     24.16950      84.65516  588
+#> 1         New Delhi     23.00535      85.67532   96
+#> 4   Mumbai Suburban     22.68163      87.96717 2372
+#> 3         Ahmadabad     21.96865      86.17682 1104
+#> 7           Chennai     21.70084      91.85750  884
+```
+
+
+``` r
+nhts_district_map(commute_time("worker", by = "district", path = path), "mean_minutes",
+                  "Commutes are longest near Mumbai and Kolkata",
+                  "Workers: average one-way minutes to reach the fixed workplace. Nagaland is also high.",
+                  "Average minutes", min_n = min_n)
+#> 3 district(s) without a matching boundary: Madhya Pradesh: Maihar; Madhya Pradesh: Mauganj; Madhya Pradesh: Pandhurna
+```
+
+<img src="questions-q6-map-1.png" alt="" width="100%" />
+
+
+``` r
+subset(trip_rate("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)[c("gender", "age_group", "pct", "n")]
+#>   gender age_group      pct      n
+#> 1   male     15-29 60.71521 138622
+#> 2   male     30-44 66.45757 223934
+#> 3   male     45-59 61.00884 150972
+#> 4   male       60+ 47.78821  48711
+#> 5 female     15-29 43.45074  30598
+#> 6 female     30-44 42.74656  63782
+#> 7 female     45-59 41.50616  43904
+#> 8 female       60+ 34.29285  11444
+subset(trip_rate("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)[c("gender", "age_group", "pct", "n")]
+#>   gender age_group      pct      n
+#> 1   male      6-14 61.81901 156393
+#> 2   male     15-29 77.15344  88516
+#> 3   male     30-44 42.69110    230
+#> 6 female      6-14 59.12753 135813
+#> 7 female     15-29 76.78742  71941
+#> 8 female     30-44 51.71655    204
+subset(commute_time("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+#>   gender age_group mean_minutes pct_within_30      n
+#> 1   male     15-29     25.88079      81.17371  67227
+#> 2   male     30-44     25.61864      81.57797 115517
+#> 3   male     45-59     23.60591      85.79979  70653
+#> 4   male       60+     20.77860      91.00055  17680
+#> 5 female     15-29     28.38019      76.60429  11990
+#> 6 female     30-44     24.18729      85.41023  23013
+#> 7 female     45-59     22.87033      88.30330  14538
+#> 8 female       60+     21.78910      89.88775   2817
+subset(commute_cost("worker", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+#>   gender age_group  mean_rs      n
+#> 1   male     15-29 857.2114  67227
+#> 2   male     30-44 943.9546 115517
+#> 3   male     45-59 751.2513  70653
+#> 4   male       60+ 377.8358  17680
+#> 5 female     15-29 746.4880  11990
+#> 6 female     30-44 549.4806  23013
+#> 7 female     45-59 395.0176  14538
+#> 8 female       60+ 158.1432   2817
+subset(commute_time("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+#>   gender age_group mean_minutes pct_within_30     n
+#> 1   male      6-14     19.62625      93.68864 98210
+#> 2   male     15-29     27.47310      78.56254 68245
+#> 3   male     30-44     27.93898      77.61829   101
+#> 6 female      6-14     19.30168      94.19887 81588
+#> 7 female     15-29     27.47944      78.33889 55161
+#> 8 female     30-44     31.95346      67.87523    99
+subset(commute_cost("student", by = c("gender", "age_group"), path = path),
+       gender %in% c("male", "female") & n >= min_n)
+#>   gender age_group  mean_rs     n
+#> 1   male      6-14 372.9059 98210
+#> 2   male     15-29 584.1142 68245
+#> 3   male     30-44 762.8037   101
+#> 6 female      6-14 348.5256 81588
+#> 7 female     15-29 530.0086 55161
+#> 8 female     30-44 822.5077    99
+```
+
+
+``` r
+gm <- subset(mode_share("worker", by = c("sector", "gender"), path = path),
+             gender %in% c("male", "female") & n >= min_n & pct >= 2)
+gm$mode <- short_mode_label(gm$mode, title_case = TRUE)
+gm$mode <- factor(gm$mode, levels = names(sort(tapply(gm$pct, gm$mode, sum))))
+gm$gender <- factor(gm$gender, levels = c("female", "male"))
+ggplot(gm, aes(pct, mode, fill = gender)) +
+  geom_col(position = position_dodge(width = 0.78, preserve = "single"), width = 0.7) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.0f%%", pct)), position = position_dodge(width = 0.78, preserve = "single"),
+            hjust = -0.18, size = 2.8, colour = ink2, family = text_font) +
+  facet_wrap(~sector) +
+  scale_fill_manual(values = c(male = series[1], female = series[2]),
+                    labels = c(male = "Male", female = "Female")) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 76), expand = c(0, 0)) +
+  labs(x = NULL, y = NULL, title = "Women walk and ride buses; men ride two-wheelers",
+       subtitle = "Share of workers using each mode (\u2265 2%), by sector and gender. A worker can use two modes.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="questions-q7-modes-1.png" alt="" width="100%" />
+
+``` r
+sm <- subset(mode_share("student", by = c("gender", "age_group"), path = path),
+             gender %in% c("male", "female") & n >= min_n)
+sm[sm$mode %in% c("walk", "bicycle", "bus", "two-wheeler", "auto-rickshaw"),
+   c("gender", "age_group", "mode", "pct")]
+#>    gender age_group          mode       pct
+#> 1    male      6-14          walk 45.554509
+#> 2    male      6-14           bus 29.323680
+#> 3    male      6-14       bicycle 13.337989
+#> 4    male      6-14 auto-rickshaw  7.253126
+#> 5    male      6-14   two-wheeler  4.889736
+#> 12   male     15-29           bus 29.106330
+#> 13   male     15-29       bicycle 23.957535
+#> 14   male     15-29          walk 20.499424
+#> 15   male     15-29 auto-rickshaw 13.061930
+#> 16   male     15-29   two-wheeler 11.443128
+#> 38 female      6-14          walk 49.395998
+#> 39 female      6-14           bus 27.347198
+#> 40 female      6-14       bicycle 10.065137
+#> 41 female      6-14 auto-rickshaw  8.195087
+#> 42 female      6-14   two-wheeler  5.327378
+#> 49 female     15-29           bus 33.301180
+#> 50 female     15-29          walk 24.232319
+#> 51 female     15-29       bicycle 18.243619
+#> 52 female     15-29 auto-rickshaw 16.504125
+#> 53 female     15-29   two-wheeler  5.937008
+```

@@ -1,0 +1,433 @@
+---
+title: "Reproduce the NHTS factsheet"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproduce the NHTS factsheet}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- source md5: 1c0b4e8d837448767e5c22cc6ffe75b6 -->
+
+
+
+
+``` r
+library(householdtravelsurveyindia)
+path <- Sys.getenv("NHTS_PATH")
+published <- pib_factsheet()
+nrow(published)
+#> [1] 222
+```
+
+
+``` r
+hh <- nhts_read("households", path)
+persons <- nhts_read("persons", path)
+fsu <- unique(hh[c("fsu", "sector")])
+
+res_sample <- data.frame(
+  indicator = c("sample_villages", "sample_urban_blocks", "sample_households", "sample_persons"),
+  state = "",
+  sector = c("Rural", "Urban", "Rural+Urban", "Rural+Urban"),
+  gender = "",
+  age = "",
+  category = "",
+  computed = c(sum(fsu$sector == "Rural"), sum(fsu$sector == "Urban"), nrow(hh), nrow(persons))
+)
+```
+
+
+``` r
+rate <- estimate_margins(trip_rate, c("sector", "gender", "age_group"), who = "student", path = path)
+rate <- rate[rate$age_group %in% c("6-14", "15-29", "all"), ]
+rate$age <- ifelse(rate$age_group == "all", "6+", rate$age_group)
+
+modes <- estimate_margins(mode_share, c("sector", "age_group"), who = "student", path = path)
+modes <- modes[modes$age_group %in% c("6-14", "15-29", "all"), ]
+modes$age <- ifelse(modes$age_group == "all", "6+", modes$age_group)
+
+time  <- estimate_margins(commute_time, "sector", who = "student", path = path)
+bands <- estimate_margins(commute_time, "sector", who = "student", distribution = TRUE, path = path)
+cost  <- estimate_margins(commute_cost, "sector", who = "student", path = path)
+dep   <- departure_profile("student", path = path)
+
+res_students <- rbind(
+  data.frame(indicator = "student_trip_rate", state = "", sector = rate$sector,
+             gender = rate$gender, age = rate$age, category = "", computed = rate$pct),
+  data.frame(indicator = "student_mode_share", state = "", sector = modes$sector,
+             gender = "person", age = modes$age, category = as.character(modes$mode), computed = modes$pct),
+  data.frame(indicator = "student_mean_minutes", state = "", sector = time$sector,
+             gender = "person", age = "6+", category = "", computed = time$mean_minutes),
+  data.frame(indicator = "student_cost_rs", state = "", sector = cost$sector,
+             gender = "person", age = "6+", category = "", computed = cost$mean_rs),
+  data.frame(indicator = "student_time_band", state = "", sector = bands$sector,
+             gender = "person", age = "6+", category = as.character(bands$time_band), computed = bands$pct),
+  data.frame(indicator = "student_departure", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = as.character(dep$departure_band), computed = dep$pct),
+  data.frame(indicator = "student_departure_07_to_10", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = "",
+             computed = sum(round(dep$pct[dep$departure_band %in% c("07:00-08:00", "08:00-09:00", "09:00-10:00")], 1)))
+)
+```
+
+
+``` r
+rate <- estimate_margins(trip_rate, c("sector", "gender", "age_group"), who = "worker", path = path)
+d1559 <- rate[rate$age_group %in% c("15-29", "30-44", "45-59"), ]
+key1559 <- paste(d1559$sector, d1559$gender)
+r1559 <- data.frame(
+  sector = tapply(d1559$sector, key1559, `[`, 1),
+  gender = tapply(d1559$gender, key1559, `[`, 1),
+  pct = 100 * tapply(d1559$total, key1559, sum) / tapply(d1559$population, key1559, sum)
+)
+rate_keep <- rate[rate$age_group %in% c("15-29", "all"), ]
+
+modes <- estimate_margins(mode_share, "sector", who = "worker", path = path)
+by_state <- mode_share("worker", by = c("sector", "state"), path = path)
+by_state <- by_state[by_state$sector == "Urban" &
+                       by_state$mode == "metro/suburban rail/monorail/tram", ]
+
+time  <- estimate_margins(commute_time, "sector", who = "worker", path = path)
+bands <- estimate_margins(commute_time, "sector", who = "worker", distribution = TRUE, path = path)
+cost  <- estimate_margins(commute_cost, c("sector", "gender"), who = "worker", path = path)
+dep   <- departure_profile("worker", path = path)
+early <- dep$departure_band %in% c("up to 06:00", "06:00-08:00", "08:00-10:00")
+
+res_workers <- rbind(
+  data.frame(indicator = "worker_trip_rate", state = "", sector = rate_keep$sector,
+             gender = rate_keep$gender,
+             age = ifelse(rate_keep$age_group == "all", "15+", "15-29"),
+             category = "", computed = rate_keep$pct),
+  data.frame(indicator = "worker_trip_rate", state = "", sector = r1559$sector,
+             gender = r1559$gender, age = "15-59", category = "", computed = r1559$pct),
+  data.frame(indicator = "worker_mode_share", state = "", sector = modes$sector,
+             gender = "person", age = "15+", category = as.character(modes$mode), computed = modes$pct),
+  data.frame(indicator = "worker_mode_share", state = as.character(by_state$state), sector = "Urban",
+             gender = "person", age = "15+", category = "metro/suburban rail/monorail/tram",
+             computed = by_state$pct),
+  data.frame(indicator = "worker_mean_minutes", state = "", sector = time$sector,
+             gender = "person", age = "15+", category = "", computed = time$mean_minutes),
+  data.frame(indicator = "worker_time_band", state = "", sector = bands$sector,
+             gender = "person", age = "15+", category = as.character(bands$time_band), computed = bands$pct),
+  data.frame(indicator = "worker_cost_rs", state = "", sector = cost$sector,
+             gender = cost$gender, age = "15+", category = "", computed = cost$mean_rs),
+  data.frame(indicator = "worker_departure", state = "", sector = "Rural+Urban",
+             gender = "person", age = "15+", category = as.character(dep$departure_band), computed = dep$pct),
+  data.frame(indicator = "worker_departure_before_10", state = "", sector = "Rural+Urban",
+             gender = "person", age = "15+", category = "",
+             computed = sum(round(dep$pct[early], 1)))
+)
+sum(dep$pct[early])
+#> [1] 95.00865
+```
+
+
+``` r
+purpose_ot <- estimate_margins(trip_purpose, "sector", who = "other", path = path)
+modes_ot   <- mode_share("other", path = path)
+
+code <- estimate_margins(mode_share, "sector", who = "overnight", level = "code", path = path)
+code$group <- mode_group(code$mode)
+summed <- aggregate(pct ~ sector + group, data = code, FUN = sum)
+all_ov <- summed[summed$sector == "Rural+Urban", ]
+purpose_ov <- estimate_margins(trip_purpose, "sector", who = "overnight", path = path)
+
+res_other <- rbind(
+  data.frame(indicator = "other_trip_purpose", state = "", sector = purpose_ot$sector,
+             gender = "person", age = "6+", category = as.character(purpose_ot$purpose),
+             computed = purpose_ot$pct),
+  data.frame(indicator = "other_trip_mode_share", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = as.character(modes_ot$mode),
+             computed = modes_ot$pct),
+  data.frame(indicator = "overnight_mode_share", state = "", sector = summed$sector,
+             gender = "", age = "", category = as.character(summed$group), computed = summed$pct),
+  data.frame(indicator = "overnight_bus_and_rail", state = "", sector = "Rural+Urban",
+             gender = "", age = "", category = "",
+             computed = sum(round(all_ov$pct[all_ov$group %in% c("bus", "rail")], 1))),
+  data.frame(indicator = "overnight_purpose", state = "", sector = purpose_ov$sector,
+             gender = "", age = "", category = as.character(purpose_ov$purpose),
+             computed = purpose_ov$pct)
+)
+```
+
+
+``` r
+computed <- rbind(res_sample, res_students, res_workers, res_other)
+key <- c("indicator", "state", "sector", "gender", "age", "category")
+cmp <- merge(published, computed, by = key, all.x = TRUE)
+digits <- ifelse(grepl("_rs$|minutes|^sample_", cmp$indicator), 0, 1)
+cmp$computed <- round(cmp$computed, digits)
+cmp$difference <- round(cmp$computed - cmp$value, digits)
+cmp$match <- !is.na(cmp$difference) & cmp$difference == 0
+table(cmp$match)
+#> 
+#> TRUE 
+#>  222
+```
+
+
+``` r
+knitr::kable(cmp[order(cmp$source, cmp$indicator), c("source", "indicator", "state", "sector",
+  "gender", "age", "category", "value", "computed", "difference")], row.names = FALSE)
+```
+
+
+
+|source                    |indicator                  |state       |sector      |gender |age   |category                                                                                        |     value|  computed| difference|
+|:-------------------------|:--------------------------|:-----------|:-----------|:------|:-----|:-----------------------------------------------------------------------------------------------|---------:|---------:|----------:|
+|Figure 1                  |student_time_band          |            |Rural       |person |6+    |30-60 min                                                                                       |      12.0|      12.0|          0|
+|Figure 1                  |student_time_band          |            |Rural       |person |6+    |60-90 min                                                                                       |       1.1|       1.1|          0|
+|Figure 1                  |student_time_band          |            |Rural       |person |6+    |up to 30 min                                                                                    |      86.6|      86.6|          0|
+|Figure 1                  |student_time_band          |            |Rural+Urban |person |6+    |30-60 min                                                                                       |      11.0|      11.0|          0|
+|Figure 1                  |student_time_band          |            |Rural+Urban |person |6+    |60-90 min                                                                                       |       1.1|       1.1|          0|
+|Figure 1                  |student_time_band          |            |Rural+Urban |person |6+    |up to 30 min                                                                                    |      87.6|      87.6|          0|
+|Figure 1                  |student_time_band          |            |Urban       |person |6+    |30-60 min                                                                                       |       8.9|       8.9|          0|
+|Figure 1                  |student_time_band          |            |Urban       |person |6+    |60-90 min                                                                                       |       1.1|       1.1|          0|
+|Figure 1                  |student_time_band          |            |Urban       |person |6+    |up to 30 min                                                                                    |      89.6|      89.6|          0|
+|Figure 2                  |worker_time_band           |            |Rural       |person |15+   |30-60 min                                                                                       |      11.8|      11.8|          0|
+|Figure 2                  |worker_time_band           |            |Rural       |person |15+   |60-90 min                                                                                       |       1.4|       1.4|          0|
+|Figure 2                  |worker_time_band           |            |Rural       |person |15+   |up to 30 min                                                                                    |      86.1|      86.1|          0|
+|Figure 2                  |worker_time_band           |            |Rural+Urban |person |15+   |30-60 min                                                                                       |      13.7|      13.7|          0|
+|Figure 2                  |worker_time_band           |            |Rural+Urban |person |15+   |60-90 min                                                                                       |       2.0|       2.0|          0|
+|Figure 2                  |worker_time_band           |            |Rural+Urban |person |15+   |up to 30 min                                                                                    |      83.4|      83.4|          0|
+|Figure 2                  |worker_time_band           |            |Urban       |person |15+   |30-60 min                                                                                       |      16.6|      16.6|          0|
+|Figure 2                  |worker_time_band           |            |Urban       |person |15+   |60-90 min                                                                                       |       3.0|       3.0|          0|
+|Figure 2                  |worker_time_band           |            |Urban       |person |15+   |up to 30 min                                                                                    |      79.3|      79.3|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural       |female |15+   |                                                                                                |     307.0|     307.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural       |male   |15+   |                                                                                                |     674.0|     674.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural       |person |15+   |                                                                                                |     612.0|     612.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural+Urban |female |15+   |                                                                                                |     533.0|     533.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural+Urban |male   |15+   |                                                                                                |     835.0|     835.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Rural+Urban |person |15+   |                                                                                                |     785.0|     785.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Urban       |female |15+   |                                                                                                |     884.0|     884.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Urban       |male   |15+   |                                                                                                |    1076.0|    1076.0|          0|
+|Figure 5                  |worker_cost_rs             |            |Urban       |person |15+   |                                                                                                |    1044.0|    1044.0|          0|
+|Snapshots                 |sample_households          |            |Rural+Urban |       |      |                                                                                                |  492023.0|  492023.0|          0|
+|Snapshots                 |sample_persons             |            |Rural+Urban |       |      |                                                                                                | 2034371.0| 2034371.0|          0|
+|Snapshots                 |sample_urban_blocks        |            |Urban       |       |      |                                                                                                |   10377.0|   10377.0|          0|
+|Snapshots                 |sample_villages            |            |Rural       |       |      |                                                                                                |   14274.0|   14274.0|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |female |15-29 |                                                                                                |      78.8|      78.8|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |female |6-14  |                                                                                                |      57.4|      57.4|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |female |6+    |                                                                                                |      64.2|      64.2|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |male   |15-29 |                                                                                                |      79.3|      79.3|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |male   |6-14  |                                                                                                |      60.4|      60.4|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |male   |6+    |                                                                                                |      66.8|      66.8|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |person |15-29 |                                                                                                |      79.1|      79.1|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |person |6-14  |                                                                                                |      59.0|      59.0|          0|
+|Table 1                   |student_trip_rate          |            |Rural       |person |6+    |                                                                                                |      65.6|      65.6|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |female |15-29 |                                                                                                |      76.8|      76.8|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |female |6-14  |                                                                                                |      59.1|      59.1|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |female |6+    |                                                                                                |      65.2|      65.2|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |male   |15-29 |                                                                                                |      77.2|      77.2|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |male   |6-14  |                                                                                                |      61.8|      61.8|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |male   |6+    |                                                                                                |      67.3|      67.3|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |person |15-29 |                                                                                                |      77.0|      77.0|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |person |6-14  |                                                                                                |      60.6|      60.6|          0|
+|Table 1                   |student_trip_rate          |            |Rural+Urban |person |6+    |                                                                                                |      66.4|      66.4|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |female |15-29 |                                                                                                |      73.5|      73.5|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |female |6-14  |                                                                                                |      63.4|      63.4|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |female |6+    |                                                                                                |      67.5|      67.5|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |male   |15-29 |                                                                                                |      73.2|      73.2|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |male   |6-14  |                                                                                                |      65.3|      65.3|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |male   |6+    |                                                                                                |      68.6|      68.6|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |person |15-29 |                                                                                                |      73.3|      73.3|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |person |6-14  |                                                                                                |      64.4|      64.4|          0|
+|Table 1                   |student_trip_rate          |            |Urban       |person |6+    |                                                                                                |      68.1|      68.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |auto-rickshaw                                                                                   |      14.6|      14.6|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |bicycle                                                                                         |      21.4|      21.4|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |bus                                                                                             |      31.0|      31.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |car                                                                                             |       0.9|       0.9|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |metro/suburban rail/monorail/tram                                                               |       1.7|       1.7|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |others                                                                                          |       0.0|       0.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |rail                                                                                            |       0.3|       0.3|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |two-wheeler                                                                                     |       9.0|       9.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |walk                                                                                            |      22.2|      22.2|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |15-29 |water                                                                                           |       0.0|       0.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |auto-rickshaw                                                                                   |       7.7|       7.7|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |bicycle                                                                                         |      11.9|      11.9|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |bus                                                                                             |      28.4|      28.4|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |car                                                                                             |       0.5|       0.5|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |metro/suburban rail/monorail/tram                                                               |       0.1|       0.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |others                                                                                          |       0.1|       0.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |rail                                                                                            |       0.0|       0.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |two-wheeler                                                                                     |       5.1|       5.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |walk                                                                                            |      47.3|      47.3|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6-14  |water                                                                                           |       0.0|       0.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |auto-rickshaw                                                                                   |      10.5|      10.5|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |bicycle                                                                                         |      15.8|      15.8|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |bus                                                                                             |      29.5|      29.5|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |car                                                                                             |       0.7|       0.7|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |metro/suburban rail/monorail/tram                                                               |       0.8|       0.8|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |others                                                                                          |       0.1|       0.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |rail                                                                                            |       0.1|       0.1|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |two-wheeler                                                                                     |       6.7|       6.7|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |walk                                                                                            |      37.0|      37.0|          0|
+|Table 2                   |student_mode_share         |            |Rural+Urban |person |6+    |water                                                                                           |       0.0|       0.0|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |female |15-29 |                                                                                                |      34.3|      34.3|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |female |15-59 |                                                                                                |      38.0|      38.0|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |female |15+   |                                                                                                |      37.7|      37.7|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |male   |15-29 |                                                                                                |      57.7|      57.7|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |male   |15-59 |                                                                                                |      61.0|      61.0|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |male   |15+   |                                                                                                |      59.6|      59.6|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |person |15-29 |                                                                                                |      53.4|      53.4|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |person |15-59 |                                                                                                |      55.6|      55.6|          0|
+|Table 3                   |worker_trip_rate           |            |Rural       |person |15+   |                                                                                                |      54.5|      54.5|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |female |15-29 |                                                                                                |      43.5|      43.5|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |female |15-59 |                                                                                                |      42.5|      42.5|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |female |15+   |                                                                                                |      41.9|      41.9|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |male   |15-29 |                                                                                                |      60.7|      60.7|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |male   |15-59 |                                                                                                |      63.3|      63.3|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |male   |15+   |                                                                                                |      61.9|      61.9|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |person |15-29 |                                                                                                |      57.5|      57.5|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |person |15-59 |                                                                                                |      58.7|      58.7|          0|
+|Table 3                   |worker_trip_rate           |            |Rural+Urban |person |15+   |                                                                                                |      57.6|      57.6|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |female |15-29 |                                                                                                |      60.3|      60.3|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |female |15-59 |                                                                                                |      53.9|      53.9|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |female |15+   |                                                                                                |      52.9|      52.9|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |male   |15-29 |                                                                                                |      66.7|      66.7|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |male   |15-59 |                                                                                                |      67.7|      67.7|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |male   |15+   |                                                                                                |      66.6|      66.6|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |person |15-29 |                                                                                                |      65.5|      65.5|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |person |15-59 |                                                                                                |      65.1|      65.1|          0|
+|Table 3                   |worker_trip_rate           |            |Urban       |person |15+   |                                                                                                |      64.1|      64.1|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |auto-rickshaw                                                                                   |       5.0|       5.0|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |bicycle                                                                                         |      13.4|      13.4|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |bus                                                                                             |       5.3|       5.3|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |car                                                                                             |       1.5|       1.5|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |metro/suburban rail/monorail/tram                                                               |       0.4|       0.4|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |others                                                                                          |       1.4|       1.4|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |rail                                                                                            |       0.2|       0.2|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |two-wheeler                                                                                     |      37.1|      37.1|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |walk                                                                                            |      36.6|      36.6|          0|
+|Table 4                   |worker_mode_share          |            |Rural       |person |15+   |water                                                                                           |       0.0|       0.0|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |auto-rickshaw                                                                                   |       6.4|       6.4|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |bicycle                                                                                         |      10.7|      10.7|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |bus                                                                                             |       6.7|       6.7|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |car                                                                                             |       3.0|       3.0|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |metro/suburban rail/monorail/tram                                                               |       2.1|       2.1|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |others                                                                                          |       1.0|       1.0|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |rail                                                                                            |       0.2|       0.2|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |two-wheeler                                                                                     |      42.6|      42.6|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |walk                                                                                            |      28.3|      28.3|          0|
+|Table 4                   |worker_mode_share          |            |Rural+Urban |person |15+   |water                                                                                           |       0.0|       0.0|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |auto-rickshaw                                                                                   |       8.8|       8.8|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |bicycle                                                                                         |       5.8|       5.8|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |bus                                                                                             |       9.2|       9.2|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |car                                                                                             |       5.7|       5.7|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |cycle rickshaw                                                                                  |       0.2|       0.2|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |metro/suburban rail/monorail/tram                                                               |       5.0|       5.0|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |others                                                                                          |       0.3|       0.3|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |rail                                                                                            |       0.3|       0.3|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |two-wheeler                                                                                     |      52.3|      52.3|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |walk                                                                                            |      13.5|      13.5|          0|
+|Table 4                   |worker_mode_share          |            |Urban       |person |15+   |water                                                                                           |       0.0|       0.0|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |return home from out of home activity                                                           |      99.3|      99.3|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Seeking employment or setting up of business                                                    |       0.5|       0.5|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to culture, leisure, mass-media, sports practices and tourism                    |       0.7|       0.7|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to learning                                                                      |       1.0|       1.0|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to own-use production of goods                                                   |       2.0|       2.0|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to self-care and maintenance activities                                          |       4.4|       4.4|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to socializing and communication, community participation and religious practice |       6.4|       6.4|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to unpaid caregiving services for household members                              |       2.2|       2.2|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to unpaid domestic services for household members                                |      51.5|      51.5|          0|
+|Table 5                   |other_trip_purpose         |            |Rural       |person |6+    |Travel related to unpaid volunteer, trainee and other unpaid work                               |       0.2|       0.2|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |return home from out of home activity                                                           |      99.4|      99.4|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Seeking employment or setting up of business                                                    |       0.5|       0.5|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to culture, leisure, mass-media, sports practices and tourism                    |       0.9|       0.9|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to learning                                                                      |       1.1|       1.1|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to own-use production of goods                                                   |       1.8|       1.8|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to self-care and maintenance activities                                          |       4.6|       4.6|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to socializing and communication, community participation and religious practice |       6.8|       6.8|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to unpaid caregiving services for household members                              |       2.2|       2.2|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to unpaid domestic services for household members                                |      54.1|      54.1|          0|
+|Table 5                   |other_trip_purpose         |            |Rural+Urban |person |6+    |Travel related to unpaid volunteer, trainee and other unpaid work                               |       0.2|       0.2|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |return home from out of home activity                                                           |      99.6|      99.6|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Seeking employment or setting up of business                                                    |       0.4|       0.4|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to culture, leisure, mass-media, sports practices and tourism                    |       1.4|       1.4|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to learning                                                                      |       1.3|       1.3|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to own-use production of goods                                                   |       1.5|       1.5|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to self-care and maintenance activities                                          |       5.0|       5.0|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to socializing and communication, community participation and religious practice |       7.5|       7.5|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to unpaid caregiving services for household members                              |       2.2|       2.2|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to unpaid domestic services for household members                                |      60.1|      60.1|          0|
+|Table 5                   |other_trip_purpose         |            |Urban       |person |6+    |Travel related to unpaid volunteer, trainee and other unpaid work                               |       0.2|       0.2|          0|
+|Text                      |student_departure_07_to_10 |            |Rural+Urban |person |6+    |                                                                                                |      82.0|      82.0|          0|
+|Text                      |worker_departure_before_10 |            |Rural+Urban |person |15+   |                                                                                                |      94.9|      94.9|          0|
+|Text and Figure 3         |student_departure          |            |Rural+Urban |person |6+    |07:00-08:00                                                                                     |      26.6|      26.6|          0|
+|Text and Figure 3         |student_departure          |            |Rural+Urban |person |6+    |08:00-09:00                                                                                     |      35.7|      35.7|          0|
+|Text and Figure 3         |student_departure          |            |Rural+Urban |person |6+    |09:00-10:00                                                                                     |      19.7|      19.7|          0|
+|Text and Figure 4         |worker_departure           |            |Rural+Urban |person |15+   |06:00-08:00                                                                                     |      33.7|      33.7|          0|
+|Text and Figure 4         |worker_departure           |            |Rural+Urban |person |15+   |08:00-10:00                                                                                     |      56.5|      56.5|          0|
+|Text and Figure 4         |worker_departure           |            |Rural+Urban |person |15+   |up to 06:00                                                                                     |       4.7|       4.7|          0|
+|Text: commute duration    |student_mean_minutes       |            |Rural       |person |6+    |                                                                                                |      23.0|      23.0|          0|
+|Text: commute duration    |student_mean_minutes       |            |Rural+Urban |person |6+    |                                                                                                |      23.0|      23.0|          0|
+|Text: commute duration    |student_mean_minutes       |            |Urban       |person |6+    |                                                                                                |      22.0|      22.0|          0|
+|Text: commute duration    |worker_mean_minutes        |            |Rural       |person |15+   |                                                                                                |      23.0|      23.0|          0|
+|Text: commute duration    |worker_mean_minutes        |            |Rural+Urban |person |15+   |                                                                                                |      25.0|      25.0|          0|
+|Text: commute duration    |worker_mean_minutes        |            |Urban       |person |15+   |                                                                                                |      27.0|      27.0|          0|
+|Text: commute expenditure |student_cost_rs            |            |Rural       |person |6+    |                                                                                                |     361.0|     361.0|          0|
+|Text: commute expenditure |student_cost_rs            |            |Rural+Urban |person |6+    |                                                                                                |     443.0|     443.0|          0|
+|Text: commute expenditure |student_cost_rs            |            |Urban       |person |6+    |                                                                                                |     617.0|     617.0|          0|
+|Text: other daily trips   |other_trip_mode_share      |            |Rural+Urban |person |6+    |auto-rickshaw                                                                                   |      18.9|      18.9|          0|
+|Text: other daily trips   |other_trip_mode_share      |            |Rural+Urban |person |6+    |bicycle                                                                                         |      12.6|      12.6|          0|
+|Text: other daily trips   |other_trip_mode_share      |            |Rural+Urban |person |6+    |bus                                                                                             |       8.5|       8.5|          0|
+|Text: other daily trips   |other_trip_mode_share      |            |Rural+Urban |person |6+    |two-wheeler                                                                                     |      32.2|      32.2|          0|
+|Text: other daily trips   |other_trip_mode_share      |            |Rural+Urban |person |6+    |walk                                                                                            |      24.9|      24.9|          0|
+|Text: overnight travel    |overnight_bus_and_rail     |            |Rural+Urban |       |      |                                                                                                |      73.5|      73.5|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Rural       |       |      |rail                                                                                            |      14.0|      14.0|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Rural+Urban |       |      |bus                                                                                             |      55.8|      55.8|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Rural+Urban |       |      |car                                                                                             |      15.1|      15.1|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Rural+Urban |       |      |rail                                                                                            |      17.7|      17.7|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Rural+Urban |       |      |two-wheeler                                                                                     |       8.8|       8.8|          0|
+|Text: overnight travel    |overnight_mode_share       |            |Urban       |       |      |rail                                                                                            |      22.7|      22.7|          0|
+|Text: overnight travel    |overnight_purpose          |            |Rural       |       |      |Travel related to self-care and maintenance activities                                          |       7.6|       7.6|          0|
+|Text: overnight travel    |overnight_purpose          |            |Rural       |       |      |Travel related to socializing and communication, community participation and religious practice |      69.7|      69.7|          0|
+|Text: overnight travel    |overnight_purpose          |            |Rural+Urban |       |      |Travel related to culture, leisure, mass-media, sports practices and tourism                    |       7.4|       7.4|          0|
+|Text: overnight travel    |overnight_purpose          |            |Rural+Urban |       |      |Travel related to self-care and maintenance activities                                          |       6.5|       6.5|          0|
+|Text: overnight travel    |overnight_purpose          |            |Rural+Urban |       |      |Travel related to socializing and communication, community participation and religious practice |      70.2|      70.2|          0|
+|Text: overnight travel    |overnight_purpose          |            |Urban       |       |      |Travel related to culture, leisure, mass-media, sports practices and tourism                    |       9.3|       9.3|          0|
+|Text: overnight travel    |overnight_purpose          |            |Urban       |       |      |Travel related to socializing and communication, community participation and religious practice |      70.9|      70.9|          0|
+|Text: student mobility    |student_mode_share         |            |Urban       |person |6+    |auto-rickshaw                                                                                   |      14.4|      14.4|          0|
+|Text: student mobility    |student_mode_share         |            |Urban       |person |6+    |two-wheeler                                                                                     |      11.5|      11.5|          0|
+|Text: workforce mobility  |worker_mode_share          |Delhi       |Urban       |person |15+   |metro/suburban rail/monorail/tram                                                               |      14.4|      14.4|          0|
+|Text: workforce mobility  |worker_mode_share          |Maharashtra |Urban       |person |15+   |metro/suburban rail/monorail/tram                                                               |      20.7|      20.7|          0|
+|Text: workforce mobility  |worker_mode_share          |West Bengal |Urban       |person |15+   |metro/suburban rail/monorail/tram                                                               |      16.5|      16.5|          0|
+
+
+
+
+``` r
+st <- commute_time("student", by = "state", path = path)
+st[order(st$mean_minutes), c("state", "mean_minutes")][1:8, ]
+#>                          state mean_minutes
+#> 30                 Lakshadweep     11.61530
+#> 15                     Mizoram     15.40989
+#> 17                   Meghalaya     16.67229
+#> 14                     Manipur     17.05605
+#> 12           Arunachal Pradesh     18.33860
+#> 22                Chhattisgarh     19.13763
+#> 18                       Assam     19.36651
+#> 25 D & N. Haveli & Daman & Diu     19.57428
+wk <- commute_time("worker", by = "state", path = path)
+wk[wk$state %in% c("Rajasthan", "Gujarat", "Madhya Pradesh"), c("state", "mean_minutes")]
+#>             state mean_minutes
+#> 8       Rajasthan     23.47434
+#> 23 Madhya Pradesh     20.43497
+#> 24        Gujarat     22.64514
+wk[order(-wk$mean_minutes), c("state", "mean_minutes")][1:8, ]
+#>               state mean_minutes
+#> 13         Nagaland     37.16082
+#> 7             Delhi     34.53357
+#> 19      West Bengal     31.62714
+#> 2  Himachal Pradesh     30.41302
+#> 26      Maharashtra     29.57822
+#> 29              Goa     29.10059
+#> 31           Kerala     28.61111
+#> 32        Tamilnadu     27.92445
+```

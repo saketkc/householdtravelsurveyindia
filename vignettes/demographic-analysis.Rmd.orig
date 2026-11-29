@@ -1,0 +1,995 @@
+---
+title: "A demographic and statistical analysis of India's travel"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{A demographic and statistical analysis of India's travel}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.path = "demographic-analysis-",
+                      fig.width = 7.5, fig.height = 5.2, dpi = 300, dev = "ragg_png",
+                      out.width = "100%", fig.cap = "")
+```
+
+```{r setup, message = FALSE}
+library(householdtravelsurveyindia)
+library(ggplot2)
+library(survey)
+
+options(survey.lonely.psu = "adjust")
+
+path <- Sys.getenv("NHTS_PATH")
+
+hh  <- nhts_read("households", path)
+per <- nhts_read("persons", path)
+sc  <- commuters("student", path)
+wc  <- commuters("worker", path)
+wt  <- nhts_read("work_trips", path)
+ot  <- nhts_read("other_trips", path)
+ov  <- nhts_read("overnight_trips", path)
+
+min_n <- 50
+```
+
+```{r style, include = FALSE}
+pal_n <- nhts_palette("neutral")
+ink <- pal_n[["ink"]]; ink2 <- pal_n[["ink2"]]; ink3 <- pal_n[["ink3"]]
+hairline <- pal_n[["hairline"]]; baseline <- pal_n[["baseline"]]
+ref_line <- pal_n[["ref_line"]]; empty <- pal_n[["empty"]]
+blues <- nhts_palette("blues")
+series <- nhts_palette("series")
+text_font <- "SF Pro Text"
+title_font <- "SF Pro Display"
+```
+
+```{r design-inventory}
+tabs <- list(households = hh, persons = per, school_commute = sc,
+             work_commute = wc, work_trips = wt, other_trips = ot,
+             overnight_trips = ov)
+
+knitr::kable(table_inventory(tabs), format.args = list(big.mark = ","), row.names = FALSE)
+
+w_cv <- sd(hh$weight) / mean(hh$weight)
+kish_deff <- 1 + w_cv^2
+sub_tbl <- weighted_total(hh, "sub_round", scale = 1e6)
+sub_df <- data.frame(sub_round = sub_tbl$sub_round,
+                     period = c("Jul-Sep 2025", "Oct-Dec 2025", "Jan-Mar 2026", "Apr-Jun 2026"),
+                     sample_hh = sub_tbl$n,
+                     weighted_hh_m = round(sub_tbl$total, 2))
+knitr::kable(sub_df, format.args = list(big.mark = ","), row.names = FALSE)
+
+c(
+  states = length(unique(hh$state_code)),
+  nss_regions = length(unique(hh$nss_region)),
+  districts = length(unique(paste(hh$state_code, hh$district))),
+  strata_substrata = length(unique(paste(hh$sector, hh$state_code, hh$stratum, hh$sub_stratum))),
+  rural_fsus = length(unique(hh$fsu[hh$sector == "Rural"])),
+  urban_fsus = length(unique(hh$fsu[hh$sector == "Urban"])),
+  original_hh_pct = round(100 * mean(hh$survey_code == "original"), 2),
+  coop_capable_pct = round(100 * mean(hh$response_code == "informant co-operative and capable"), 2),
+  median_canvass_min = median(hh$canvass_minutes),
+  weight_cv = round(w_cv, 3),
+  kish_weight_deff = round(kish_deff, 3)
+)
+```
+
+```{r survey-precision}
+hh <- add_mpce_groups(hh)
+hh$has_2w_n <- as.numeric(hh$has_two_wheeler == "yes")
+hh$has_car_n <- as.numeric(hh$has_car == "yes")
+hh$no_veh_n <- as.numeric(hh$no_vehicle)
+hh$any_ov_n <- as.numeric(hh$n_overnight_trips_28d > 0)
+
+des_hh <- nhts_design(hh)
+est_hh <- svymean(~has_2w_n + has_car_n + no_veh_n + any_ov_n + monthly_consumption_rs,
+                  des_hh, deff = TRUE)
+
+wc$within_30 <- as.numeric(wc$minutes <= 30)
+des_wc <- nhts_design(wc)
+est_wc <- svymean(~minutes + cost_both_rs + within_30, des_wc, deff = TRUE)
+
+prec <- rbind(
+  tidy_svymean(est_hh, c("HH owns two-wheeler (%)", "HH owns car (%)",
+                         "HH owns no vehicle (%)", "HH with overnight trip, 28d (%)",
+                         "Mean monthly HH consumption (Rs)"),
+               scale = c(100, 100, 100, 100, 1)),
+  tidy_svymean(est_wc, c("Worker commute time (minutes)",
+                         "Worker monthly commute cost (Rs)",
+                         "Workers reaching within 30 min (%)"),
+               scale = c(1, 1, 100))
+)
+knitr::kable(prec, row.names = FALSE)
+```
+
+```{r quality-and-demographics}
+knitr::kable(age_heaping(per), row.names = FALSE)
+knitr::kable(age_heaping(per[per$gender %in% c("male", "female"), ], c("sector", "gender")), row.names = FALSE)
+
+anomalies <- data.frame(
+  table = c("other_trips", "school_commute", "households", "work_commute", "overnight_trips"),
+  check = c("minutes <= 0 (min = -15, Urban Sikkim taxi)", "student age > 60 (max = 114)",
+            "monthly_consumption_rs < 500 (min = Rs 1)", "one-way minutes > 180 (max = 480)",
+            "travel hours > 72 (max = 540)"),
+  records = c(sum(ot$minutes <= 0), sum(sc$age > 60), sum(hh$monthly_consumption_rs < 500),
+              sum(wc$minutes > 180), sum(ov$hours > 72))
+)
+knitr::kable(anomalies, row.names = FALSE)
+```
+
+```{r fig-age-pyramid, fig.height = 5.4}
+pyr <- per[per$gender %in% c("male", "female") & per$age <= 85, ]
+w_tot <- sum(pyr$weight)
+p_agg <- aggregate(weight ~ age + gender, data = pyr, FUN = sum)
+p_agg$pct <- 100 * p_agg$weight / w_tot
+p_agg$signed_pct <- ifelse(p_agg$gender == "male", -p_agg$pct, p_agg$pct)
+p_agg$gender <- factor(p_agg$gender, levels = c("male", "female"))
+
+ggplot(p_agg, aes(age, signed_pct, fill = gender)) +
+  geom_col(width = 0.84, colour = NA) +
+  geom_hline(yintercept = 0, colour = "white", linewidth = 0.7) +
+  coord_flip() +
+  scale_fill_manual(values = c(male = series[1], female = series[2]),
+                    labels = c(male = "Male", female = "Female")) +
+  scale_x_continuous(breaks = seq(0, 80, 10)) +
+  scale_y_continuous(labels = fmt_abs_pct, breaks = seq(-1.5, 1.5, 0.5)) +
+  labs(x = "Age (single years, 0\u201385)", y = "Share of total population",
+       title = "India\u2019s age pyramid shows a young bulge and heavy 5-year age heaping",
+       subtitle = "Weighted single-year population shares. Spikes at 25, 30, 35, 40, 45 and 50 drive Whipple\u2019s Index to 177.5.",
+       caption = "Source: NHTS 2025\u201326, NSO (2,034,371 sample persons).") +
+  theme_nhts("x")
+```
+
+```{r mpce-and-joins}
+per <- attach_household(per, hh)
+sc  <- attach_person(attach_household(sc, hh), per)
+wc  <- attach_person(attach_household(wc, hh), per)
+wt  <- attach_person(attach_household(wt, hh), per)
+ot  <- attach_person(attach_household(ot, hh), per)
+ov  <- attach_household(ov, hh)
+
+knitr::kable(mpce_summary(hh), format.args = list(big.mark = ","), row.names = FALSE)
+
+c(
+  rural_pop_pct = round(weighted_share(per$sector == "Rural", per$weight), 1),
+  sex_ratio_f_per_1000m = round(1000 * sum(per$weight[per$gender == "female"]) /
+                                  sum(per$weight[per$gender == "male"]), 1),
+  mean_hh_size = round(weighted_mean(hh$hh_size, hh$weight), 2),
+  rural_hh_size = round(weighted_mean(hh$hh_size[hh$sector == "Rural"], hh$weight[hh$sector == "Rural"]), 2),
+  urban_hh_size = round(weighted_mean(hh$hh_size[hh$sector == "Urban"], hh$weight[hh$sector == "Urban"]), 2)
+)
+```
+
+```{r lifecourse-data}
+per$has_school <- has_record(per, sc)
+per$has_work   <- has_record(per, wc) | has_record(per, wt)
+per$has_other  <- has_record(per, ot)
+per$has_any    <- per$has_school | per$has_work | per$has_other
+per$is_worker  <- per$activity_status %in% c("self-employed",
+                                             "regular wage/salaried employee",
+                                             "casual labour")
+
+p6 <- per[per$age >= 6 & per$gender %in% c("male", "female"), ]
+p6$age10 <- cut(p6$age, c(5, 14, 24, 34, 44, 54, 64, 74, Inf),
+                labels = c("6-14", "15-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+"))
+lc_tab <- nhts_estimate(transform(p6, any_num = as.numeric(has_any)),
+                        "any_num", by = c("sector", "gender", "age10"))
+lc_tab$pct <- round(100 * lc_tab$mean, 1)
+lc_w <- reshape(transform(lc_tab, grp = paste(sector, gender, sep = "_"))[c("age10", "grp", "pct")],
+                idvar = "age10", timevar = "grp", direction = "wide")
+names(lc_w) <- sub("^pct\\.", "", names(lc_w))
+knitr::kable(lc_w[order(lc_w$age10), c("age10", "Rural_male", "Rural_female", "Urban_male", "Urban_female")],
+             row.names = FALSE)
+```
+
+```{r fig-lifecourse, fig.height = 6.2}
+curves <- daily_trip_curve(
+  per,
+  cols = c("has_any", "has_school", "has_work", "has_other"),
+  labels = c("Any daily trip (\u2265 1 km)", "School / college commute",
+             "Work travel (fixed + non-fixed)", "Other daily trips (errands, care, social)")
+)
+curves$gender <- factor(curves$gender, levels = c("male", "female"))
+curves$sector <- factor(curves$sector, levels = c("Urban", "Rural"))
+
+ggplot(curves, aes(age, pct, colour = gender, linetype = sector)) +
+  geom_line(linewidth = 0.9) +
+  facet_wrap(~stream, ncol = 2) +
+  scale_colour_manual(values = c(male = series[1], female = series[2]),
+                      labels = c(male = "Male", female = "Female")) +
+  scale_linetype_manual(values = c(Urban = "solid", Rural = "22")) +
+  scale_x_continuous(breaks = seq(10, 80, 10)) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 85), expand = c(0, 0)) +
+  labs(x = "Age (single years, 6\u201380)", y = NULL,
+       title = "Women\u2019s daily mobility collapses between ages 15 and 29",
+       subtitle = "Share of persons making a \u2265 1 km trip, by single year of age, gender and sector.",
+       caption = "Source: NHTS 2025\u201326, NSO (all four daily travel tables linked to persons).") +
+  theme_nhts("y") +
+  theme(legend.key.width = unit(34, "pt"))
+```
+
+```{r marriage-penalty}
+ya <- per[per$age >= 20 & per$age <= 34 & per$gender %in% c("male", "female") &
+          per$marital_status %in% c("Never Married", "Currently Married"), ]
+ya$age5 <- cut(ya$age, c(19, 24, 29, 34), labels = c("20-24", "25-29", "30-34"))
+
+mp <- trip_participation(ya, c("sector", "age5", "gender", "marital_status"))
+mp <- mp[order(mp$sector, mp$age5, mp$gender, mp$marital_status), ]
+knitr::kable(mp, format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-marriage-penalty, fig.height = 6.2}
+mp_plot <- rbind(
+  transform(mp, metric = "Work travel\n(all adults)", pct = work_travel_all_pct),
+  transform(mp, metric = "Work travel\n(employed)", pct = work_travel_workers_pct),
+  transform(mp, metric = "Other daily\ntrips", pct = other_trip_pct)
+)
+mp_plot$metric <- factor(mp_plot$metric, levels = c(
+  "Work travel\n(all adults)", "Work travel\n(employed)", "Other daily\ntrips"
+))
+mp_plot$age_lbl <- factor(gsub("-", "\u2013", as.character(mp_plot$age5)),
+                          levels = c("20\u201324", "25\u201329", "30\u201334"))
+mp_plot$panel <- paste(mp_plot$sector, ifelse(mp_plot$gender == "male", "Men", "Women"))
+mp_plot$panel <- factor(mp_plot$panel, levels = c("Urban Men", "Urban Women", "Rural Men", "Rural Women"))
+
+ggplot(mp_plot, aes(age_lbl, pct, colour = marital_status, fill = marital_status, group = marital_status)) +
+  geom_line(linewidth = 0.95) +
+  geom_point(shape = 21, colour = "white", size = 2.8, stroke = 0.5) +
+  facet_grid(metric ~ panel, scales = "free_y") +
+  scale_colour_manual(values = c("Never Married" = series[1], "Currently Married" = series[2])) +
+  scale_fill_manual(values = c("Never Married" = series[1], "Currently Married" = series[2])) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, NA),
+                     expand = expansion(mult = c(0, 0.12))) +
+  labs(x = "Age band", y = NULL,
+       title = "Marriage boosts men\u2019s work travel and cuts women\u2019s \u2014 in every age band",
+       subtitle = "Weighted trip participation rates within narrow 5-year age groups (ages 20\u201334).",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y") +
+  theme(strip.text.y.right = element_text(angle = 0, hjust = 0, family = title_font,
+                                          face = "bold", colour = ink, size = 8.6))
+```
+
+```{r vehicles-and-licences}
+vh <- vehicle_ownership("household", by = "sector", path = path)
+vc <- vehicle_ownership("commercial", by = "sector", path = path)
+vh_w <- reshape(vh[c("sector", "vehicle", "pct")], idvar = "vehicle", timevar = "sector", direction = "wide")
+vc_w <- reshape(vc[c("sector", "vehicle", "pct")], idvar = "vehicle", timevar = "sector", direction = "wide")
+vh_w$use <- "Household"; vc_w$use <- "Commercial"
+veh_tab <- rbind(vh_w, vc_w)
+veh_tab$pct.Rural <- round(veh_tab$pct.Rural, 2)
+veh_tab$pct.Urban <- round(veh_tab$pct.Urban, 2)
+veh_tab <- veh_tab[order(veh_tab$use, -veh_tab$pct.Urban), c("use", "vehicle", "pct.Rural", "pct.Urban")]
+knitr::kable(veh_tab[veh_tab$pct.Rural >= 0.2 | veh_tab$pct.Urban >= 0.2, ],
+             col.names = c("Use", "Vehicle", "Rural (%)", "Urban (%)"), row.names = FALSE)
+
+knitr::kable(vehicle_profile(hh, "mpce_q"), format.args = list(big.mark = ","), row.names = FALSE)
+knitr::kable(vehicle_profile(hh, "social_group"), format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-district-motor-map, fig.width = 6.5, fig.height = 8.2}
+hh$motor_num <- as.numeric(hh$has_motor_veh)
+dt_mv <- nhts_estimate(hh, "motor_num", by = "district")
+dt_mv$mv_pct <- 100 * dt_mv$mean
+
+nhts_district_map(
+  dt_mv, "mv_pct",
+  "Motorised vehicles: east India trails west and south",
+  "Share of households owning a two-wheeler or car, by district\n(all 765 sampled districts have n \u2265 50).",
+  "Share of households (%)",
+  min_n = NULL,
+  breaks = c(20, 35, 50, 65, 80), limits = c(0, 100), labels = fmt_pct,
+  caption = "Grey: no LGD boundary (3 districts in MP; Mumbai city has no records).\nSource: NHTS 2025\u201326, NSO."
+)
+```
+
+```{r fig-licence-edu, fig.height = 5.4}
+ad <- per[per$age >= 18 & !is.na(per$driving_licence) & per$gender %in% c("male", "female"), ]
+ad$dl_num <- as.numeric(ad$driving_licence == "yes")
+
+dl_edu <- nhts_estimate(ad, "dl_num", by = c("gender", "education"))
+dl_edu$pct <- 100 * dl_edu$mean
+edu_short <- c(
+  "not literate" = "Not literate",
+  "literate: below primary" = "Below primary",
+  "primary" = "Primary",
+  "upper primary/middle" = "Middle",
+  "secondary" = "Secondary",
+  "higher secondary" = "Higher secondary",
+  "diploma /certificate course (up to secondary)" = "Diploma (\u2264 Sec)",
+  "diploma/certificate course (higher secondary)" = "Diploma (HS)",
+  "diploma/certificate course (graduation & above)" = "Diploma (Grad+)",
+  "graduate" = "Graduate",
+  "post graduate and above" = "Post-graduate+"
+)
+dl_edu$edu_lbl <- factor(edu_short[as.character(dl_edu$education)], levels = unname(edu_short))
+dl_edu$gender <- factor(dl_edu$gender, levels = c("male", "female"))
+span_edu <- reshape(dl_edu[c("edu_lbl", "gender", "pct")], idvar = "edu_lbl", timevar = "gender", direction = "wide")
+
+ggplot(dl_edu, aes(pct, edu_lbl)) +
+  geom_segment(data = span_edu, aes(x = pct.female, xend = pct.male, yend = edu_lbl),
+               colour = "#C7C7CC", linewidth = 0.9) +
+  geom_point(aes(fill = gender), shape = 21, colour = "white", size = 3.2, stroke = 0.5) +
+  scale_fill_manual(values = c(male = series[1], female = series[2]),
+                    labels = c(male = "Male", female = "Female")) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 100), breaks = seq(0, 100, 25)) +
+  labs(x = NULL, y = NULL,
+       title = "Even among post-graduates, men are 2.5 times as likely to hold a licence",
+       subtitle = "Share of adults aged 18+ holding any driving licence, by completed education and gender.",
+       caption = "Source: NHTS 2025\u201326, NSO (1,435,394 sample adults aged 18+).") +
+  theme_nhts("x")
+```
+
+```{r fig-licence-map, fig.width = 6.5, fig.height = 8.2}
+dl_st <- nhts_estimate(ad[ad$gender == "female", ], "dl_num", by = "state")
+dl_st$pct <- 100 * dl_st$mean
+head(dl_st[order(-dl_st$pct), c("state", "pct", "n")], 6)
+head(dl_st[order(dl_st$pct), c("state", "pct", "n")], 6)
+
+nhts_state_map(
+  dl_st, "pct",
+  "Female driving licences exceed 15% in only four states",
+  "Women aged 18+ holding a licence: Goa 38.6%, Mizoram 22.1%,\nChandigarh 21.1%, Kerala 19.6%; Bihar & Tripura < 1%.",
+  "Female driving-licence share (%)",
+  breaks = c(2, 5, 10, 15, 25), limits = c(0, 40), labels = fmt_pct
+)
+```
+
+```{r free-bus-analysis}
+sp_elig <- per[!is.na(per$season_pass) & per$gender %in% c("male", "female"), ]
+sp_elig$has_pass <- as.numeric(sp_elig$season_pass == "yes")
+sp_st <- nhts_estimate(sp_elig, "has_pass", by = c("state", "gender"))
+sp_st$pct <- 100 * sp_st$mean
+sp_w <- reshape(sp_st[c("state", "gender", "pct")], idvar = "state", timevar = "gender", direction = "wide")
+sp_w$gap_pp <- round(sp_w$pct.female - sp_w$pct.male, 1)
+sp_w$pct.female <- round(sp_w$pct.female, 1)
+sp_w$pct.male <- round(sp_w$pct.male, 1)
+knitr::kable(head(sp_w[order(-sp_w$pct.female), c("state", "pct.female", "pct.male", "gap_pp")], 10),
+             col.names = c("State", "Female pass (%)", "Male pass (%)", "F - M (pp)"), row.names = FALSE)
+
+bus_w <- wc[wc$mode %in% c("Public (city) bus", "Inter-city bus") & wc$gender %in% c("male", "female"), ]
+bus_w$zero_cost <- as.numeric(bus_w$cost_both_rs == 0)
+bz <- nhts_estimate(bus_w, "zero_cost", by = c("state", "gender"))
+bc <- nhts_estimate(bus_w, "cost_both_rs", by = c("state", "gender"))
+bz$zero_pct <- 100 * bz$mean
+bz$mean_rs <- bc$mean[match(paste(bz$state, bz$gender), paste(bc$state, bc$gender))]
+bz_ok <- bz[bz$n >= min_n, ]
+bz_w <- reshape(bz_ok[c("state", "gender", "zero_pct", "mean_rs", "n")],
+                idvar = "state", timevar = "gender", direction = "wide")
+bz_w <- bz_w[!is.na(bz_w$zero_pct.female) & !is.na(bz_w$zero_pct.male), ]
+bz_w$savings_rs <- round(bz_w$mean_rs.male - bz_w$mean_rs.female)
+bz_out <- bz_w[order(-bz_w$zero_pct.female),
+               c("state", "zero_pct.female", "zero_pct.male", "mean_rs.female", "mean_rs.male", "savings_rs", "n.female")]
+bz_out$zero_pct.female <- round(bz_out$zero_pct.female, 1)
+bz_out$zero_pct.male <- round(bz_out$zero_pct.male, 1)
+bz_out$mean_rs.female <- round(bz_out$mean_rs.female)
+bz_out$mean_rs.male <- round(bz_out$mean_rs.male)
+knitr::kable(head(bz_out, 12),
+             col.names = c("State", "Zero-cost F (%)", "Zero-cost M (%)",
+                           "Mean Rs (F)", "Mean Rs (M)", "M - F Rs", "n (F)"),
+             row.names = FALSE)
+```
+
+```{r fig-free-bus-rollout, fig.height = 5.0}
+focus <- c("Telangana", "Karnataka", "Andhra Pradesh", "Punjab", "Tamilnadu", "Jammu & Kashmir")
+sr_pass <- nhts_estimate(sp_elig[sp_elig$gender == "female" & sp_elig$state %in% focus, ],
+                         "has_pass", by = c("state", "sub_round"))
+sr_pass$pct <- 100 * sr_pass$mean
+sr_lbl <- c("1" = "SR1\nJul\u2013Sep 25", "2" = "SR2\nOct\u2013Dec 25",
+            "3" = "SR3\nJan\u2013Mar 26", "4" = "SR4\nApr\u2013Jun 26")
+sr_pass$sr <- factor(sr_lbl[as.character(sr_pass$sub_round)], levels = unname(sr_lbl))
+sr_pass$state_lbl <- factor(clean_state_name(sr_pass$state), levels = clean_state_name(focus))
+end_lbl <- sr_pass[sr_pass$sub_round == 4, ]
+end_lbl$y_pos <- end_lbl$pct + c(
+  "Telangana" = 0, "Karnataka" = 2.8, "Andhra Pradesh" = -1.8,
+  "Punjab" = 1.2, "Tamil Nadu" = -2.8, "Jammu & Kashmir" = 0
+)[as.character(end_lbl$state_lbl)]
+
+ggplot(sr_pass, aes(sr, pct, colour = state_lbl, fill = state_lbl, group = state_lbl)) +
+  geom_line(linewidth = 1.05) +
+  geom_point(shape = 21, colour = "white", size = 3.0, stroke = 0.5) +
+  geom_text(data = end_lbl, aes(x = 4.10, y = y_pos, label = sprintf("%s  %.0f%%", state_lbl, pct)),
+            hjust = 0, size = 3.1, fontface = "bold", family = text_font, show.legend = FALSE) +
+  scale_colour_manual(values = setNames(series[seq_along(focus)], levels(sr_pass$state_lbl))) +
+  scale_fill_manual(values = setNames(series[seq_along(focus)], levels(sr_pass$state_lbl))) +
+  scale_x_discrete(expand = expansion(add = c(0.25, 1.35))) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 94), expand = c(0, 0)) +
+  labs(x = NULL, y = NULL,
+       title = "Andhra Pradesh\u2019s August 2025 free-bus launch shows as a +37 pp jump",
+       subtitle = "Share of eligible women (workers and students) holding a transit pass across NHTS quarterly sub-rounds.",
+       caption = "Note: Delhi uses single-trip pink tickets rather than passes (33.2% zero-cost female bus commuters).\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y") +
+  theme(legend.position = "none")
+```
+
+```{r wfh-and-online}
+wfh_el <- per[!is.na(per$work_from_home) & per$gender %in% c("male", "female"), ]
+wfh_el$wfh_any <- as.numeric(wfh_el$work_from_home == "yes")
+wfh_el$wfh_net <- as.numeric(wfh_el$work_from_home == "yes" & wfh_el$wfh_internet == "yes")
+
+wfh_sg <- nhts_estimate(wfh_el, "wfh_any", by = c("sector", "gender"))
+wfh_sn <- nhts_estimate(wfh_el, "wfh_net", by = c("sector", "gender"))
+wfh_sg$wfh_pct <- round(100 * wfh_sg$mean, 2)
+wfh_sg$net_pct <- round(100 * wfh_sn$mean[match(paste(wfh_sg$sector, wfh_sg$gender),
+                                                paste(wfh_sn$sector, wfh_sn$gender))], 2)
+knitr::kable(wfh_sg[c("sector", "gender", "wfh_pct", "net_pct", "n")],
+             col.names = c("Sector", "Gender", "Any WFH (%)", "Internet WFH (%)", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+
+wfh_ed_a <- nhts_estimate(wfh_el, "wfh_any", by = "education")
+wfh_ed_n <- nhts_estimate(wfh_el, "wfh_net", by = "education")
+wfh_ed <- data.frame(
+  education = wfh_ed_a$education,
+  any_wfh_pct = round(100 * wfh_ed_a$mean, 2),
+  internet_wfh_pct = round(100 * wfh_ed_n$mean[match(wfh_ed_a$education, wfh_ed_n$education)], 2),
+  n = wfh_ed_a$n
+)
+wfh_ed$internet_share_of_wfh <- round(100 * wfh_ed$internet_wfh_pct / pmax(wfh_ed$any_wfh_pct, 0.01), 1)
+knitr::kable(wfh_ed[order(-wfh_ed$internet_wfh_pct), ][c(1, 2, 3, 6, 7, 11), ],
+             format.args = list(big.mark = ","), row.names = FALSE)
+
+c(
+  distance_learning_15_29_pct = round(weighted_share(per$distance_learning[per$age >= 15 & per$age <= 29] == "yes",
+                                                     per$weight[per$age >= 15 & per$age <= 29]), 2),
+  school_commuters_any_online_day_pct = round(weighted_share(sc$online_days > 0, sc$weight), 2)
+)
+```
+
+```{r workforce-segmentation}
+wrk <- per[per$is_worker & per$age >= 15, ]
+wrk$regime <- ifelse(has_record(wrk, wc), "Fixed workplace (>=1 km)",
+              ifelse(has_record(wrk, wt), "Non-fixed workplace (>=1 km)",
+              ifelse(!is.na(wrk$work_from_home) & wrk$work_from_home == "yes", "Home-based (WFH)",
+                     "Local (<1 km) or no travel")))
+wrk$regime <- factor(wrk$regime, levels = c("Fixed workplace (>=1 km)", "Non-fixed workplace (>=1 km)",
+                                            "Home-based (WFH)", "Local (<1 km) or no travel"))
+
+reg_all <- nhts_estimate(wrk, "regime")
+reg_act <- nhts_estimate(wrk, "regime", by = "activity_status")
+reg_w <- reshape(reg_act[c("activity_status", "regime", "pct")],
+                 idvar = "activity_status", timevar = "regime", direction = "wide")
+names(reg_w) <- sub("^pct\\.", "", names(reg_w))
+for (c in names(reg_w)[-1]) {
+  reg_w[[c]] <- round(reg_w[[c]], 1)
+  reg_w[[c]][is.na(reg_w[[c]])] <- 0
+}
+knitr::kable(reg_w, row.names = FALSE)
+
+wt$mode_grp <- mode_group(wt$mode)
+b7_tab <- trip_summary(wt, c("sector", "activity_status"))
+knitr::kable(b7_tab[order(b7_tab$sector, -b7_tab$n), ], format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-24h-pulse, fig.height = 5.4}
+pulse <- rbind(
+  hourly_departures(sc$leave_hour, sc$weight, "School (onward)"),
+  hourly_departures(wc$leave_hour, wc$weight, "Fixed work (onward)"),
+  hourly_departures(wt$leave_hour, wt$weight, "Non-fixed work"),
+  hourly_departures(sc$return_leave_hour, sc$weight, "School (return)"),
+  hourly_departures(wc$return_leave_hour, wc$weight, "Fixed work (return)"),
+  hourly_departures(ot$leave_hour, ot$weight, "Other daily trips")
+)
+pulse$stream <- factor(pulse$stream, levels = c(
+  "Fixed work (onward)", "School (onward)", "Non-fixed work",
+  "Fixed work (return)", "School (return)", "Other daily trips"
+))
+
+ptot <- aggregate(trips_m ~ hour, data = pulse, FUN = sum)
+head(ptot[order(-ptot$trips_m), ], 6)
+
+ggplot(pulse, aes(hour, trips_m, fill = stream)) +
+  geom_col(width = 0.78, colour = "white", linewidth = 0.28) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  scale_fill_manual(values = setNames(series[1:6], levels(pulse$stream))) +
+  scale_x_continuous(breaks = seq(5, 22, 1),
+                     labels = fmt_hour) +
+  scale_y_continuous(limits = c(0, 175), breaks = seq(0, 160, 40), expand = c(0, 0)) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = "Clock hour of departure (08 = 08:00\u201308:59)", y = "Weighted trip departures (millions)",
+       title = "Commuters drive the morning peak; errands equal workers in the evening",
+       subtitle = "Hourly weighted departures across all four daily travel tables (05:00\u201322:59).",
+       caption = "School and fixed work show usual daily legs; non-fixed work and other trips show travel-day legs.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+```{r workday-and-multimodality}
+wc$has_sec <- has_secondary_mode(wc$mode_secondary)
+wd_tab <- workday_summary(wc[wc$gender %in% c("male", "female"), ], c("sector", "gender"))
+knitr::kable(wd_tab[order(wd_tab$sector, wd_tab$gender), ], format.args = list(big.mark = ","), row.names = FALSE)
+
+wcu <- wc[wc$sector == "Urban", ]
+um_est <- nhts_estimate(wcu, "mode")
+um_min <- nhts_estimate(wcu, "minutes", by = "mode")
+um_cst <- nhts_estimate(wcu, "cost_both_rs", by = "mode")
+um_est$mean_min <- round(um_min$mean[match(um_est$mode, um_min$mode)], 1)
+um_est$mean_rs  <- round(um_cst$mean[match(um_est$mode, um_cst$mode)])
+um_est$pct <- round(um_est$pct, 2)
+knitr::kable(head(um_est[c("mode", "pct", "mean_min", "mean_rs", "n")], 10),
+             col.names = c("Primary mode (Urban workers)", "Share (%)", "Mean min", "Mean Rs/mo", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r engel-burden}
+hh <- add_household_commute_cost(hh, sc, wc)
+
+engel <- commute_burden(hh, "mpce_q")
+engel$pct_paying <- round(engel$pct_paying, 1)
+engel$all_hh_share_pct <- round(engel$all_hh_share_pct, 2)
+engel$paying_hh_share_pct <- round(engel$paying_hh_share_pct, 2)
+engel$mean_cost_paying_rs <- round(engel$mean_cost_paying_rs)
+knitr::kable(engel, format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-engel-burden, fig.height = 4.8}
+eg_long <- rbind(
+  data.frame(quintile = engel$mpce_q, group = "All households", pct = engel$all_hh_share_pct),
+  data.frame(quintile = engel$mpce_q, group = "Households paying for commuting (> Rs 0)", pct = engel$paying_hh_share_pct)
+)
+eg_long$quintile <- factor(eg_long$quintile, levels = levels(hh$mpce_q))
+
+ggplot(eg_long, aes(quintile, pct, colour = group, fill = group, group = group)) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_line(linewidth = 1.1) +
+  geom_point(shape = 21, colour = "white", size = 3.2, stroke = 0.5) +
+  geom_text(aes(label = sprintf("%.1f%%", pct)), vjust = -1.1, size = 3.1,
+            fontface = "bold", family = text_font, show.legend = FALSE) +
+  scale_colour_manual(values = c("All households" = series[1],
+                                 "Households paying for commuting (> Rs 0)" = series[2])) +
+  scale_fill_manual(values = c("All households" = series[1],
+                               "Households paying for commuting (> Rs 0)" = series[2])) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 15.5),
+                     breaks = seq(0, 15, 5), expand = c(0, 0)) +
+  labs(x = "National person-weighted MPCE quintile", y = "Commute cost / monthly HH consumption",
+       title = "Commuting is sharply regressive once a household pays to travel",
+       subtitle = "Budget share rises across all households, but falls from 12.3% (Q1) to 9.3% (Q5)\namong households that pay for commuting.",
+       caption = "Sum of household school + work commute costs divided by monthly consumption.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+```{r fig-engel-states, fig.height = 6.5}
+st_b <- commute_burden(hh, "state")
+st_b$burden_pct <- st_b$paying_hh_share_pct
+st_b <- st_b[st_b$n_paying >= min_n, ]
+st_b <- st_b[order(-st_b$burden_pct), ]
+top_bot <- rbind(head(st_b, 10), tail(st_b, 8))
+top_bot$tier <- factor(rep(c("Highest burden (top 10)", "Lowest burden (bottom 8)"), c(10, 8)),
+                       levels = c("Highest burden (top 10)", "Lowest burden (bottom 8)"))
+top_bot$state_lbl <- clean_state_name(top_bot$state)
+top_bot$state_lbl <- factor(top_bot$state_lbl, levels = rev(top_bot$state_lbl))
+
+ggplot(top_bot, aes(burden_pct, state_lbl, fill = tier)) +
+  geom_col(width = 0.68) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_hline(yintercept = 8.5, linetype = "dotted", colour = ref_line, linewidth = 0.5) +
+  annotate("text", x = 22.8, y = 8.5, label = "18 middle states omitted", hjust = 1, vjust = -0.45,
+           size = 2.7, colour = ink3, family = text_font, fontface = "italic") +
+  geom_text(aes(label = sprintf("%.1f%%", burden_pct)), hjust = -0.18, size = 3.0,
+            colour = ink2, family = text_font) +
+  scale_fill_manual(values = c("Highest burden (top 10)" = series[2], "Lowest burden (bottom 8)" = series[1])) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 23.5), expand = c(0, 0)) +
+  labs(x = "Commute expenditure as % of monthly consumption (paying households)", y = NULL,
+       title = "Northeastern and hill states bear the heaviest household commute burdens",
+       subtitle = "Paying households spend 15% to 20% of consumption on commuting in Arunachal,\nManipur, Mizoram, Nagaland, Goa and Himachal Pradesh.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r other-trips-analysis}
+otr <- trip_rate("other", by = c("sector", "gender"), path = path)
+otr <- otr[otr$gender %in% c("male", "female"), c("sector", "gender", "pct", "n")]
+otr$pct <- round(otr$pct, 1)
+knitr::kable(otr, col.names = c("Sector", "Gender", "Daily non-work trip rate (%)", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+
+ot_nr <- ot[ot$minutes > 0 & ot$purpose != "return home from out of home activity" &
+            ot$gender %in% c("male", "female"), ]
+ot_nr$mode_grp <- mode_group(ot_nr$mode)
+
+ot_p <- nhts_estimate(ot_nr, "purpose", by = "gender")
+ot_pw <- reshape(ot_p[c("purpose", "gender", "pct")], idvar = "purpose", timevar = "gender", direction = "wide")
+ot_pw$pct.male <- round(ot_pw$pct.male, 1)
+ot_pw$pct.female <- round(ot_pw$pct.female, 1)
+knitr::kable(head(ot_pw[order(-ot_pw$pct.female), ], 7),
+             col.names = c("Trip purpose (outward legs)", "Male (%)", "Female (%)"), row.names = FALSE)
+
+ot_sum <- trip_summary(ot_nr, c("sector", "gender"))
+knitr::kable(ot_sum[order(ot_sum$sector, ot_sum$gender), ], format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-other-trips, fig.height = 5.0}
+ot_m <- nhts_estimate(ot_nr, "mode_grp", by = c("sector", "gender"))
+keep_m <- c("two-wheeler", "auto-rickshaw", "walk", "bus", "bicycle", "car")
+ot_m <- ot_m[ot_m$mode_grp %in% keep_m, ]
+ot_m$mode_lbl <- factor(short_mode_label(ot_m$mode_grp, title_case = TRUE),
+                        levels = rev(short_mode_label(keep_m, title_case = TRUE)))
+ot_m$gender <- factor(ot_m$gender, levels = c("female", "male"))
+
+ggplot(ot_m, aes(pct, mode_lbl, fill = gender)) +
+  geom_col(position = position_dodge(width = 0.78), width = 0.7) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = sprintf("%.0f%%", pct)), position = position_dodge(width = 0.78),
+            hjust = -0.18, size = 2.9, colour = ink2, family = text_font) +
+  facet_wrap(~sector) +
+  scale_fill_manual(values = c(male = series[1], female = series[2]),
+                    labels = c(male = "Male", female = "Female")) +
+  scale_x_continuous(labels = fmt_pct, limits = c(0, 56), expand = c(0, 0)) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  labs(x = NULL, y = NULL,
+       title = "Auto-rickshaws lead women\u2019s errands; two-wheelers lead men\u2019s",
+       subtitle = "Primary mode share of non-work, non-school daily trips (outward legs, age 6+), by sector and gender.",
+       caption = "Source: NHTS 2025\u201326, NSO (256,294 outward non-work trips).") +
+  theme_nhts("x")
+```
+
+```{r overnight-summary}
+ov_qm <- nhts_estimate(hh, "n_overnight_trips_28d", by = "mpce_q")
+ov_qa <- nhts_estimate(hh, "any_ov_n", by = "mpce_q")
+ov_q <- data.frame(
+  mpce_q = ov_qm$mpce_q,
+  mean_trips = round(ov_qm$mean, 3),
+  pct_with_trip = round(100 * ov_qa$mean[match(ov_qm$mpce_q, ov_qa$mpce_q)], 1),
+  n = ov_qm$n
+)
+ov_q <- ov_q[order(ov_q$mpce_q), ]
+ov_s <- overnight_trips(by = "social_group", path = path)
+ov_s$pct_with_trip <- round(ov_s$pct_with_trip, 1); ov_s$mean_trips <- round(ov_s$mean_trips, 3)
+knitr::kable(ov_q, format.args = list(big.mark = ","), row.names = FALSE)
+knitr::kable(ov_s, format.args = list(big.mark = ","), row.names = FALSE)
+
+ov$sdate <- as.Date(ov$start_date, format = "%d%m%Y")
+ov$mode_grp <- mode_group(ov$mode)
+ov_out <- ov[ov$purpose != "return home from out of home activity" & !is.na(ov$sdate), ]
+
+dow_ord <- c("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+ov_out$dow <- factor(weekdays(ov_out$sdate), levels = dow_ord)
+dow_tbl <- weighted_total(ov_out, "dow", scale = 1e6)
+dow_tbl$share_pct <- round(100 * dow_tbl$total / sum(dow_tbl$total), 1)
+dow_tbl$trips_m <- round(dow_tbl$total, 2)
+knitr::kable(dow_tbl[c("dow", "trips_m", "share_pct")],
+             col.names = c("Departure day", "Outward trips (M)", "Share (%)"), row.names = FALSE)
+```
+
+```{r fig-overnight-calendar, fig.height = 4.7}
+cal <- weighted_total(ov_out, "sdate", scale = 1e3)
+cal <- cal[cal$sdate >= as.Date("2025-07-01") & cal$sdate <= as.Date("2026-06-30"), ]
+cal <- cal[order(cal$sdate), ]
+cal$roll7 <- as.numeric(stats::filter(cal$total, rep(1/7, 7), sides = 2))
+
+peaks <- data.frame(
+  sdate = as.Date(c("2025-08-08", "2026-01-13", "2026-05-01")),
+  label = c("Raksha Bandhan\n(Aug 8\u20139; N/C India)",
+            "Bhogi / Pongal / Sankranti\n(Jan 13; 66% South India)",
+            "May 1 (Fri)\n(1st-of-month + holiday)"),
+  y = c(395, 240, 295)
+)
+peaks$tip <- cal$total[match(peaks$sdate, cal$sdate)]
+
+ggplot(cal, aes(sdate, total)) +
+  geom_col(fill = "#cce3fd", width = 1) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_line(aes(y = roll7), colour = series[1], linewidth = 0.95, na.rm = TRUE) +
+  geom_segment(data = peaks, aes(x = sdate, xend = sdate, y = tip + 4, yend = y - 6),
+               colour = ref_line, linewidth = 0.4) +
+  geom_text(data = peaks, aes(sdate, y, label = label), size = 2.75, colour = ink,
+            family = text_font, lineheight = 1.08, vjust = 0) +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b\n%y") +
+  scale_y_continuous(limits = c(0, 465), expand = c(0, 0)) +
+  labs(x = NULL, y = "Daily outward trips (thousands, weighted)",
+       title = "Festival spikes sit atop a monthly fieldwork and recall wave",
+       subtitle = "Daily outward overnight trips (bars) and 7-day moving average (line), Jul 2025\u2013Jun 2026.",
+       caption = "Early-month waves reflect fieldwork front-loading + 28-day recall decay; late June tapers due to censoring.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+```{r fig-overnight-deciles, fig.height = 5.0}
+ov_d <- nhts_estimate(ov, "mode_grp", by = "mpce_d")
+ov_d_keep <- ov_d[ov_d$mode_grp %in% c("bus", "rail", "car", "two-wheeler"), ]
+ov_d_keep$mode_grp <- factor(ov_d_keep$mode_grp, levels = c("bus", "rail", "car", "two-wheeler"))
+
+ov$is_air <- as.numeric(ov$mode == "Aircraft")
+air_d <- nhts_estimate(ov, "is_air", by = "mpce_d")
+air_d$air_pct <- round(100 * air_d$mean, 2)
+knitr::kable(air_d[order(air_d$mpce_d), c("mpce_d", "air_pct", "n")],
+             col.names = c("MPCE decile", "Aircraft share (%)", "n trips"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+
+ov_d_keep$mode_lbl <- factor(short_mode_label(ov_d_keep$mode_grp, title_case = TRUE),
+                             levels = c("Bus", "Rail", "Car", "Two-wheeler"))
+d10_lbl <- ov_d_keep[ov_d_keep$mpce_d == "D10", ]
+d10_lbl$y_pos <- d10_lbl$pct + c("Bus" = 0, "Car" = 2.0, "Rail" = -2.2, "Two-wheeler" = 0)[as.character(d10_lbl$mode_lbl)]
+
+ggplot(ov_d_keep, aes(mpce_d, pct, colour = mode_lbl, fill = mode_lbl, group = mode_lbl)) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_line(linewidth = 1.05) +
+  geom_point(shape = 21, colour = "white", size = 2.8, stroke = 0.45) +
+  geom_text(data = d10_lbl, aes(x = 10.18, y = y_pos, label = sprintf("%s  %.0f%%", mode_lbl, pct)),
+            hjust = 0, size = 3.1, fontface = "bold", family = text_font, show.legend = FALSE) +
+  scale_colour_manual(values = setNames(series[1:4], levels(ov_d_keep$mode_lbl))) +
+  scale_fill_manual(values = setNames(series[1:4], levels(ov_d_keep$mode_lbl))) +
+  scale_x_discrete(expand = expansion(add = c(0.35, 2.35))) +
+  scale_y_continuous(labels = fmt_pct, limits = c(0, 65), expand = c(0, 0)) +
+  labs(x = "National person-weighted MPCE decile (D1 = poorest 10%, D10 = richest 10%)", y = NULL,
+       title = "Car and rail travel climb with prosperity; air travel erupts only in the top 10%",
+       subtitle = "Primary mode share of overnight trips across MPCE deciles\n(air reaches 1.98% in D10 vs \u2264 0.32% in D1\u2013D9).",
+       caption = "Source: NHTS 2025\u201326, NSO (109,721 overnight trip legs).") +
+  theme_nhts("y") +
+  theme(legend.position = "none")
+```
+
+```{r fig-rail-class, fig.height = 4.6}
+rail <- ov[!is.na(ov$travel_class), ]
+rail$class_grp <- ifelse(
+  rail$travel_class %in% c("AC First Class (1A)", "AC 2-tier (2A)", "AC 3-tier (3A)",
+                           "AC 3 Economy (3E)", "AC Chair Car (CC)", "Executive Chair Car (EC)",
+                           "Anubhuti Class (EA)", "Vistadome AC (EV)"), "AC classes (1A/2A/3A/3E/CC)",
+  ifelse(rail$travel_class == "Sleeper (SL)", "Sleeper (SL)",
+  ifelse(rail$travel_class %in% c("General(Gen)", "Second Siting (2S)"), "General / Second Sitting", "Other")))
+rail$class_grp <- factor(rail$class_grp, levels = c(
+  "General / Second Sitting", "Sleeper (SL)", "AC classes (1A/2A/3A/3E/CC)", "Other"
+))
+
+rc_all <- nhts_estimate(rail, "travel_class")
+rc_all$pct <- round(rc_all$pct, 2)
+knitr::kable(head(rc_all[c("travel_class", "pct", "n")], 8),
+             col.names = c("Railway class", "Share (%)", "n"), format.args = list(big.mark = ","), row.names = FALSE)
+
+rc_q <- nhts_estimate(rail[rail$class_grp != "Other", ], "class_grp", by = "mpce_q")
+ggplot(rc_q, aes(mpce_q, pct, fill = class_grp)) +
+  geom_col(width = 0.66, colour = "white", linewidth = 0.6) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = ifelse(pct >= 5, sprintf("%.0f%%", pct), "")),
+            position = position_stack(vjust = 0.5), colour = "white",
+            size = 3.2, fontface = "bold", family = text_font) +
+  scale_fill_manual(values = c("General / Second Sitting" = series[1],
+                               "Sleeper (SL)" = series[2],
+                               "AC classes (1A/2A/3A/3E/CC)" = series[3])) +
+  scale_y_continuous(labels = fmt_pct, expand = expansion(mult = c(0, 0.02))) +
+  labs(x = "National person-weighted MPCE quintile", y = NULL,
+       title = "Half of Indian rail journeys are unreserved; AC rises 10-fold from Q1 to Q5",
+       subtitle = "Distribution of railway class of travel across MPCE quintiles (excluding < 1% unknown/other).",
+       caption = "Source: NHTS 2025\u201326, NSO (18,282 rail trip legs with class recorded).") +
+  theme_nhts("y")
+```
+
+```{r hubs-and-lastmile}
+st_ov <- ov[!is.na(ov$station) & nzchar(ov$station), ]
+hub_w <- rowsum(st_ov$weight, st_ov$station)
+hub_n <- as.numeric(table(st_ov$station)[rownames(hub_w)])
+hubs <- data.frame(station_code = rownames(hub_w),
+                   weighted_trips_k = round(as.numeric(hub_w) / 1e3, 1),
+                   n = hub_n)
+hub_names <- c(TPTY = "Tirupati", NDLS = "New Delhi", PNBE = "Patna Jn", HWH = "Howrah Jn",
+               JP = "Jaipur", DLI = "Old Delhi", SBC = "KSR Bengaluru", MS = "Chennai Egmore",
+               TVC = "Thiruvananthapuram", SC = "Secunderabad", CNB = "Kanpur Central",
+               BPL = "Bhopal Jn")
+top_hubs <- head(hubs[order(-hubs$weighted_trips_k), ], 12)
+top_hubs$station_name <- hub_names[top_hubs$station_code]
+knitr::kable(top_hubs[c("station_code", "station_name", "weighted_trips_k", "n")],
+             col.names = c("Code", "Station", "Weighted legs (thousands)", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+
+lm_df <- ov[ov$mode %in% c("Inter-city train", "Aircraft") &
+            !is.na(ov$mode_secondary) & ov$mode_secondary != "no secondary mode", ]
+lm_df$sec_grp <- mode_group(lm_df$mode_secondary)
+lm_est <- nhts_estimate(lm_df, "sec_grp", by = "mode")
+lm_est$pct <- round(lm_est$pct, 1)
+knitr::kable(lm_est[lm_est$pct >= 3, c("mode", "sec_grp", "pct", "n")],
+             col.names = c("Primary mode", "Access/egress mode", "Share (%)", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-overnight-map, fig.width = 6.5, fig.height = 8.2}
+ov_st <- overnight_trips(by = "state", path = path)
+nhts_state_map(
+  ov_st, "pct_with_trip",
+  "Overnight travel peaks in southern and hill states",
+  "Share of households with at least one overnight trip in the last 28 travel days.",
+  "Households with overnight trip in 28 days (%)",
+  breaks = c(5, 10, 15, 20, 25), limits = c(0, 35), labels = fmt_pct
+)
+```
+
+```{r model-commute-time}
+wc_m <- wc[wc$gender %in% c("male", "female"), ]
+wc_m$mode_reg <- ifelse(
+  as.character(wc_m$mode_group) %in% c("two-wheeler", "walk", "bicycle", "auto-rickshaw",
+                                       "bus", "car", "metro/suburban rail/monorail/tram"),
+  as.character(wc_m$mode_group), "other"
+)
+wc_m$mode_reg <- factor(wc_m$mode_reg, levels = c(
+  "two-wheeler", "walk", "bicycle", "auto-rickshaw", "bus", "car",
+  "metro/suburban rail/monorail/tram", "other"
+))
+wc_m$edu_grp <- ifelse(
+  wc_m$education %in% c("graduate", "post graduate and above",
+                        "diploma/certificate course (graduation & above)"), "Graduate+",
+  ifelse(wc_m$education %in% c("secondary", "higher secondary",
+                               "diploma /certificate course (up to secondary)",
+                               "diploma/certificate course (higher secondary)"), "Secondary/HS",
+         "Below Secondary")
+)
+wc_m$edu_grp <- factor(wc_m$edu_grp, levels = c("Below Secondary", "Secondary/HS", "Graduate+"))
+wc_m$has_sec_n <- as.numeric(wc_m$has_sec)
+wc_m$log_mpce  <- log(pmax(wc_m$mpce, 100))
+
+des_wcm <- nhts_design(wc_m)
+fit_min <- svyglm(
+  minutes ~ sector + gender + age_group + edu_grp + social_group +
+    activity_status + log_mpce + mode_reg + has_sec_n + state,
+  design = des_wcm
+)
+
+cf <- summary(fit_min)$coefficients
+cf_show <- cf[!grepl("^state|\\(Intercept\\)", rownames(cf)), ]
+cf_df <- data.frame(
+  term = rownames(cf_show),
+  estimate = round(cf_show[, 1], 2),
+  se = round(cf_show[, 2], 2),
+  t_value = round(cf_show[, 3], 1),
+  row.names = NULL
+)
+knitr::kable(cf_df, row.names = FALSE)
+```
+
+```{r fig-commute-model, fig.height = 5.4}
+term_labels <- c(
+  "mode_regmetro/suburban rail/monorail/tram" = "Mode: Metro / suburban rail (vs 2W)",
+  "has_sec_n" = "Multimodal transit chain (+secondary mode)",
+  "mode_regbus" = "Mode: Bus (vs 2W)",
+  "mode_regcar" = "Mode: Car / taxi (vs 2W)",
+  "activity_statusregular wage/salaried employee" = "Salaried employee (vs self-employed)",
+  "activity_statuscasual labour" = "Casual labour (vs self-employed)",
+  "edu_grpGraduate+" = "Graduate+ education (vs <Secondary)",
+  "mode_regauto-rickshaw" = "Mode: Auto-rickshaw (vs 2W)",
+  "log_mpce" = "Log MPCE (+1 log unit)",
+  "mode_regwalk" = "Mode: Walk (vs 2W)",
+  "mode_regbicycle" = "Mode: Bicycle (vs 2W)",
+  "genderfemale" = "Female (vs male)",
+  "sectorUrban" = "Urban (vs rural)"
+)
+
+fp <- cf_df[cf_df$term %in% names(term_labels), ]
+fp$label <- term_labels[fp$term]
+fp$lo <- fp$estimate - 1.96 * fp$se
+fp$hi <- fp$estimate + 1.96 * fp$se
+fp$dir <- ifelse(fp$estimate >= 0, "Longer commute", "Shorter commute")
+fp$label <- factor(fp$label, levels = fp$label[order(fp$estimate)])
+fp$val_lbl <- ifelse(fp$estimate >= 0, sprintf("+%.1f", fp$estimate), sprintf("\u2212%.1f", abs(fp$estimate)))
+fp$lbl_x <- ifelse(fp$estimate >= 0, fp$hi + 0.7, fp$lo - 0.7)
+fp$lbl_hj <- ifelse(fp$estimate >= 0, 0, 1)
+
+ggplot(fp, aes(estimate, label, colour = dir, fill = dir)) +
+  geom_vline(xintercept = 0, colour = ref_line, linetype = "dashed", linewidth = 0.55) +
+  geom_errorbar(aes(xmin = lo, xmax = hi), width = 0.24, linewidth = 0.85, orientation = "y") +
+  geom_point(shape = 21, colour = "white", size = 3.0, stroke = 0.45) +
+  geom_text(aes(x = lbl_x, label = val_lbl, hjust = lbl_hj), size = 2.85, colour = ink2,
+            family = text_font, show.legend = FALSE) +
+  scale_colour_manual(values = c("Longer commute" = series[2], "Shorter commute" = series[1])) +
+  scale_fill_manual(values = c("Longer commute" = series[2], "Shorter commute" = series[1])) +
+  scale_x_continuous(limits = c(-7.5, 36.5), breaks = seq(0, 30, 10)) +
+  labs(x = "Adjusted effect on one-way commute time (minutes, with 95% CI)", y = NULL,
+       title = "Simpson\u2019s Paradox: urban commutes are shorter holding mode fixed",
+       subtitle = "Survey-weighted linear model of worker commute minutes controlling for state fixed effects (n = 323,435).",
+       caption = "Reference: rural, male, age 15\u201329, < Secondary, ST, self-employed, unimodal two-wheeler.\nSource: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r model-gender-decomp}
+wc_u <- wc_m[wc_m$sector == "Urban" & wc_m$age >= 18 & !is.na(wc_m$driving_licence), ]
+wc_u$pm <- as.numeric(wc_u$mode_group %in% c("two-wheeler", "car"))
+wc_u$female <- as.numeric(wc_u$gender == "female")
+wc_u$has_hh_mv <- as.numeric(wc_u$has_motor_veh)
+wc_u$has_dl <- as.numeric(wc_u$driving_licence == "yes")
+
+des_u <- nhts_design(wc_u)
+m1 <- svyglm(pm ~ female, design = des_u, family = quasibinomial())
+m2 <- svyglm(pm ~ female + age + I(age^2) + marital_status + edu_grp +
+               social_group + activity_status + log_mpce + state,
+             design = des_u, family = quasibinomial())
+m3 <- svyglm(pm ~ female + age + I(age^2) + marital_status + edu_grp +
+               social_group + activity_status + log_mpce + state + has_hh_mv,
+             design = des_u, family = quasibinomial())
+m4 <- svyglm(pm ~ female + age + I(age^2) + marital_status + edu_grp +
+               social_group + activity_status + log_mpce + state + has_hh_mv + has_dl,
+             design = des_u, family = quasibinomial())
+
+gd <- rbind(
+  tidy_svyglm_term(m1, "female", "1. Raw gender gap"),
+  tidy_svyglm_term(m2, "female", "2. + Age, marital, education, caste, MPCE, state"),
+  tidy_svyglm_term(m3, "female", "3. + Household owns 2W / car"),
+  tidy_svyglm_term(m4, "female", "4. + Individual holds driving licence")
+)
+knitr::kable(gd, row.names = FALSE)
+
+wc_u$n2w <- ifelse(is.na(wc_u$n_two_wheeler), 0, wc_u$n_two_wheeler)
+wc_u$fleet <- ifelse(wc_u$has_car == "yes" | wc_u$n2w >= 2, "2+ motor vehicles (or car)",
+              ifelse(wc_u$n2w == 1, "Single two-wheeler only", "No motor vehicle"))
+lic_u <- wc_u[wc_u$has_dl == 1, ]
+fl_est <- nhts_estimate(lic_u, "pm", by = c("fleet", "gender"))
+fl_est$pct <- round(100 * fl_est$mean, 1)
+knitr::kable(fl_est[order(fl_est$fleet, fl_est$gender), c("fleet", "gender", "pct", "n")],
+             col.names = c("Household fleet", "Gender", "Private motorised commute (%)", "n"),
+             format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+```{r fig-gender-decomp, fig.height = 4.3}
+gd$stage <- factor(gd$stage, levels = rev(gd$stage))
+ggplot(gd, aes(odds_ratio, stage)) +
+  geom_vline(xintercept = 1, colour = ref_line, linetype = "dashed", linewidth = 0.55) +
+  annotate("text", x = 0.985, y = 4.38, label = "Parity (OR = 1.0)", hjust = 1, size = 2.8,
+           colour = ink3, family = text_font) +
+  geom_errorbar(aes(xmin = lo, xmax = hi), width = 0.2, colour = series[1], linewidth = 0.9, orientation = "y") +
+  geom_point(shape = 21, fill = series[1], colour = "white", size = 3.4, stroke = 0.5) +
+  geom_text(aes(label = sprintf("OR = %.2f", odds_ratio)), vjust = -1.15, size = 3.05,
+            colour = ink, fontface = "bold", family = text_font) +
+  scale_x_continuous(limits = c(0.15, 1.05), breaks = c(0.25, 0.50, 0.75, 1.00)) +
+  scale_y_discrete(expand = expansion(add = c(0.5, 0.65))) +
+  labs(x = "Female-to-male odds ratio for private motorised commuting (1 = parity)", y = NULL,
+       title = "A household vehicle widens the gender gap; a licence cuts it 41%",
+       subtitle = "Sequential survey-weighted logistic regressions among urban fixed-workplace commuters aged 18+.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+```{r variance-and-seasonality}
+vd <- rbind(
+  `Worker commute time` = variance_decomposition(wc, "minutes"),
+  `Worker commute cost` = variance_decomposition(wc, "cost_both_rs"),
+  `Student commute time` = variance_decomposition(sc, "minutes"),
+  `HH owns two-wheeler` = variance_decomposition(hh, "has_2w_n"),
+  `HH owns car` = variance_decomposition(hh, "has_car_n"),
+  `HH overnight trip (28d)` = variance_decomposition(hh, "any_ov_n")
+)
+knitr::kable(round(vd, 1))
+
+des_wc_sr <- nhts_design(wc)
+sr_m <- summary(svyglm(minutes ~ sub_round, design = des_wc_sr))$coefficients
+sr_c <- summary(svyglm(cost_both_rs ~ sub_round, design = des_wc_sr))$coefficients
+sr_out <- data.frame(
+  sub_round = c("SR1 (Jul-Sep 25, Monsoon ref)", "SR2 (Oct-Dec 25) vs SR1",
+                "SR3 (Jan-Mar 26) vs SR1", "SR4 (Apr-Jun 26) vs SR1"),
+  minutes_est = round(sr_m[, 1], 2),
+  minutes_t = round(sr_m[, 3], 1),
+  cost_rs_est = round(sr_c[, 1], 1),
+  cost_t = round(sr_c[, 3], 1),
+  row.names = NULL
+)
+knitr::kable(sr_out, row.names = FALSE)
+```
+
+```{r fig-variance-decomp, fig.height = 4.6}
+vd_long <- data.frame(
+  outcome = rep(rownames(vd), times = ncol(vd)),
+  level = rep(colnames(vd), each = nrow(vd)),
+  pct = as.numeric(vd)
+)
+vd_long$outcome <- factor(vd_long$outcome, levels = rev(rownames(vd)))
+vd_long$level <- factor(vd_long$level, levels = c(
+  "State", "District (within state)", "Village / urban block (FSU)",
+  "Within FSU (household / person)"
+))
+
+vd_long$txt_col <- ifelse(vd_long$level == "Within FSU (household / person)", ink, "white")
+
+ggplot(vd_long, aes(pct, outcome, fill = level)) +
+  geom_col(width = 0.65, colour = "white", linewidth = 0.6,
+           position = position_stack(reverse = TRUE)) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.45) +
+  geom_text(aes(label = ifelse(pct >= 6, sprintf("%.0f%%", pct), ""), group = level, colour = txt_col),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = 3.0, fontface = "bold", family = text_font, show.legend = FALSE) +
+  scale_colour_identity() +
+  scale_fill_manual(values = c(
+    "State" = "#0e3d7e",
+    "District (within state)" = series[1],
+    "Village / urban block (FSU)" = series[2],
+    "Within FSU (household / person)" = "#D1D1D6"
+  )) +
+  scale_x_continuous(labels = fmt_pct, expand = c(0, 0)) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = "Share of total weighted variance", y = NULL,
+       title = "Hyper-local neighbourhood clustering outweighs state and district differences",
+       subtitle = "Nested variance decomposition across 36 states, 765 districts and 24,651 FSUs (villages / urban blocks).",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```

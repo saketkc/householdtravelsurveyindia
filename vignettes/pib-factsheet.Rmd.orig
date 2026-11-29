@@ -1,0 +1,169 @@
+---
+title: "Reproduce the NHTS factsheet"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproduce the NHTS factsheet}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.path = "pib-factsheet-")
+```
+
+```{r setup}
+library(householdtravelsurveyindia)
+path <- Sys.getenv("NHTS_PATH")
+published <- pib_factsheet()
+nrow(published)
+```
+
+```{r sample}
+hh <- nhts_read("households", path)
+persons <- nhts_read("persons", path)
+fsu <- unique(hh[c("fsu", "sector")])
+
+res_sample <- data.frame(
+  indicator = c("sample_villages", "sample_urban_blocks", "sample_households", "sample_persons"),
+  state = "",
+  sector = c("Rural", "Urban", "Rural+Urban", "Rural+Urban"),
+  gender = "",
+  age = "",
+  category = "",
+  computed = c(sum(fsu$sector == "Rural"), sum(fsu$sector == "Urban"), nrow(hh), nrow(persons))
+)
+```
+
+```{r students}
+rate <- estimate_margins(trip_rate, c("sector", "gender", "age_group"), who = "student", path = path)
+rate <- rate[rate$age_group %in% c("6-14", "15-29", "all"), ]
+rate$age <- ifelse(rate$age_group == "all", "6+", rate$age_group)
+
+modes <- estimate_margins(mode_share, c("sector", "age_group"), who = "student", path = path)
+modes <- modes[modes$age_group %in% c("6-14", "15-29", "all"), ]
+modes$age <- ifelse(modes$age_group == "all", "6+", modes$age_group)
+
+time  <- estimate_margins(commute_time, "sector", who = "student", path = path)
+bands <- estimate_margins(commute_time, "sector", who = "student", distribution = TRUE, path = path)
+cost  <- estimate_margins(commute_cost, "sector", who = "student", path = path)
+dep   <- departure_profile("student", path = path)
+
+res_students <- rbind(
+  data.frame(indicator = "student_trip_rate", state = "", sector = rate$sector,
+             gender = rate$gender, age = rate$age, category = "", computed = rate$pct),
+  data.frame(indicator = "student_mode_share", state = "", sector = modes$sector,
+             gender = "person", age = modes$age, category = as.character(modes$mode), computed = modes$pct),
+  data.frame(indicator = "student_mean_minutes", state = "", sector = time$sector,
+             gender = "person", age = "6+", category = "", computed = time$mean_minutes),
+  data.frame(indicator = "student_cost_rs", state = "", sector = cost$sector,
+             gender = "person", age = "6+", category = "", computed = cost$mean_rs),
+  data.frame(indicator = "student_time_band", state = "", sector = bands$sector,
+             gender = "person", age = "6+", category = as.character(bands$time_band), computed = bands$pct),
+  data.frame(indicator = "student_departure", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = as.character(dep$departure_band), computed = dep$pct),
+  data.frame(indicator = "student_departure_07_to_10", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = "",
+             computed = sum(round(dep$pct[dep$departure_band %in% c("07:00-08:00", "08:00-09:00", "09:00-10:00")], 1)))
+)
+```
+
+```{r workers}
+rate <- estimate_margins(trip_rate, c("sector", "gender", "age_group"), who = "worker", path = path)
+d1559 <- rate[rate$age_group %in% c("15-29", "30-44", "45-59"), ]
+key1559 <- paste(d1559$sector, d1559$gender)
+r1559 <- data.frame(
+  sector = tapply(d1559$sector, key1559, `[`, 1),
+  gender = tapply(d1559$gender, key1559, `[`, 1),
+  pct = 100 * tapply(d1559$total, key1559, sum) / tapply(d1559$population, key1559, sum)
+)
+rate_keep <- rate[rate$age_group %in% c("15-29", "all"), ]
+
+modes <- estimate_margins(mode_share, "sector", who = "worker", path = path)
+by_state <- mode_share("worker", by = c("sector", "state"), path = path)
+by_state <- by_state[by_state$sector == "Urban" &
+                       by_state$mode == "metro/suburban rail/monorail/tram", ]
+
+time  <- estimate_margins(commute_time, "sector", who = "worker", path = path)
+bands <- estimate_margins(commute_time, "sector", who = "worker", distribution = TRUE, path = path)
+cost  <- estimate_margins(commute_cost, c("sector", "gender"), who = "worker", path = path)
+dep   <- departure_profile("worker", path = path)
+early <- dep$departure_band %in% c("up to 06:00", "06:00-08:00", "08:00-10:00")
+
+res_workers <- rbind(
+  data.frame(indicator = "worker_trip_rate", state = "", sector = rate_keep$sector,
+             gender = rate_keep$gender,
+             age = ifelse(rate_keep$age_group == "all", "15+", "15-29"),
+             category = "", computed = rate_keep$pct),
+  data.frame(indicator = "worker_trip_rate", state = "", sector = r1559$sector,
+             gender = r1559$gender, age = "15-59", category = "", computed = r1559$pct),
+  data.frame(indicator = "worker_mode_share", state = "", sector = modes$sector,
+             gender = "person", age = "15+", category = as.character(modes$mode), computed = modes$pct),
+  data.frame(indicator = "worker_mode_share", state = as.character(by_state$state), sector = "Urban",
+             gender = "person", age = "15+", category = "metro/suburban rail/monorail/tram",
+             computed = by_state$pct),
+  data.frame(indicator = "worker_mean_minutes", state = "", sector = time$sector,
+             gender = "person", age = "15+", category = "", computed = time$mean_minutes),
+  data.frame(indicator = "worker_time_band", state = "", sector = bands$sector,
+             gender = "person", age = "15+", category = as.character(bands$time_band), computed = bands$pct),
+  data.frame(indicator = "worker_cost_rs", state = "", sector = cost$sector,
+             gender = cost$gender, age = "15+", category = "", computed = cost$mean_rs),
+  data.frame(indicator = "worker_departure", state = "", sector = "Rural+Urban",
+             gender = "person", age = "15+", category = as.character(dep$departure_band), computed = dep$pct),
+  data.frame(indicator = "worker_departure_before_10", state = "", sector = "Rural+Urban",
+             gender = "person", age = "15+", category = "",
+             computed = sum(round(dep$pct[early], 1)))
+)
+sum(dep$pct[early])
+```
+
+```{r other}
+purpose_ot <- estimate_margins(trip_purpose, "sector", who = "other", path = path)
+modes_ot   <- mode_share("other", path = path)
+
+code <- estimate_margins(mode_share, "sector", who = "overnight", level = "code", path = path)
+code$group <- mode_group(code$mode)
+summed <- aggregate(pct ~ sector + group, data = code, FUN = sum)
+all_ov <- summed[summed$sector == "Rural+Urban", ]
+purpose_ov <- estimate_margins(trip_purpose, "sector", who = "overnight", path = path)
+
+res_other <- rbind(
+  data.frame(indicator = "other_trip_purpose", state = "", sector = purpose_ot$sector,
+             gender = "person", age = "6+", category = as.character(purpose_ot$purpose),
+             computed = purpose_ot$pct),
+  data.frame(indicator = "other_trip_mode_share", state = "", sector = "Rural+Urban",
+             gender = "person", age = "6+", category = as.character(modes_ot$mode),
+             computed = modes_ot$pct),
+  data.frame(indicator = "overnight_mode_share", state = "", sector = summed$sector,
+             gender = "", age = "", category = as.character(summed$group), computed = summed$pct),
+  data.frame(indicator = "overnight_bus_and_rail", state = "", sector = "Rural+Urban",
+             gender = "", age = "", category = "",
+             computed = sum(round(all_ov$pct[all_ov$group %in% c("bus", "rail")], 1))),
+  data.frame(indicator = "overnight_purpose", state = "", sector = purpose_ov$sector,
+             gender = "", age = "", category = as.character(purpose_ov$purpose),
+             computed = purpose_ov$pct)
+)
+```
+
+```{r compare}
+computed <- rbind(res_sample, res_students, res_workers, res_other)
+key <- c("indicator", "state", "sector", "gender", "age", "category")
+cmp <- merge(published, computed, by = key, all.x = TRUE)
+digits <- ifelse(grepl("_rs$|minutes|^sample_", cmp$indicator), 0, 1)
+cmp$computed <- round(cmp$computed, digits)
+cmp$difference <- round(cmp$computed - cmp$value, digits)
+cmp$match <- !is.na(cmp$difference) & cmp$difference == 0
+table(cmp$match)
+```
+
+```{r table}
+knitr::kable(cmp[order(cmp$source, cmp$indicator), c("source", "indicator", "state", "sector",
+  "gender", "age", "category", "value", "computed", "difference")], row.names = FALSE)
+```
+
+```{r statements}
+st <- commute_time("student", by = "state", path = path)
+st[order(st$mean_minutes), c("state", "mean_minutes")][1:8, ]
+wk <- commute_time("worker", by = "state", path = path)
+wk[wk$state %in% c("Rajasthan", "Gujarat", "Madhya Pradesh"), c("state", "mean_minutes")]
+wk[order(-wk$mean_minutes), c("state", "mean_minutes")][1:8, ]
+```

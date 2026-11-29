@@ -1,0 +1,20 @@
+test_that("district names are unique within a state", {
+  d <- nhts_districts()
+  expect_false(anyDuplicated(paste(d$state_code, d$district)) > 0)
+  expect_equal(sum(is.na(d$lgd_name)), 3)
+  x <- add_district_names(data.frame(state_code = c("27", 27), district = c("22", 25), v = 1:2))
+  expect_equal(x$district_name, c("Mumbai Suburban", "Pune"))
+  expect_equal(names(x), c("state_code", "district", "district_name", "v"))
+})
+
+test_that("estimates join to bharatviz boundaries", {
+  skip_on_cran()
+  skip_if_offline("geo.bharatviz.org")
+  est <- commute_time("worker", by = "state", path = nhts_example())
+  m <- attach_geometry(est, "state")
+  expect_s3_class(m, "sf")
+  expect_equal(sum(!is.na(m$mean_minutes)), nrow(est))
+  d <- commute_time("worker", by = "district", path = nhts_example())
+  md <- attach_geometry(d, "district")
+  expect_equal(sum(!is.na(md$mean_minutes)), nrow(d))
+})
