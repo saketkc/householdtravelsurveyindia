@@ -141,6 +141,6 @@ add_district_names <- function(data) {
     }
   }
   # parse each boundary file once per session (the district file is large)
-  if (is.null(.cache[[path]])) .cache[[path]] <- sf::read_sf(path)
+  if (is.null(.cache[[path]])) .cache[[path]] <- sf::st_read(path, quiet = TRUE)
   .cache[[path]]
 }
