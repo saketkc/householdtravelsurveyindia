@@ -383,6 +383,31 @@ tidy_svyglm_term <- function(model, term, label = term) {
   )
 }
 
+#' @rdname nhts_design
+#' @param by Name of a factor that interacts with `term` in `model` (for
+#'   example `married * zone`).
+#' @details `tidy_svyglm_by()` gives the effect of `term` in each level of
+#'   `by`: the main effect plus the interaction, with a standard error from the
+#'   model's covariance matrix.
+#' @export
+tidy_svyglm_by <- function(model, term, by) {
+  cf <- stats::coef(model)
+  V  <- stats::vcov(model)
+  lv <- model$xlevels[[by]]
+  if (is.null(lv)) stop("`", by, "` is not a factor in the model.", call. = FALSE)
+  out <- do.call(rbind, lapply(lv, function(l) {
+    ia <- intersect(c(paste0(term, ":", by, l), paste0(by, l, ":", term)), names(cf))
+    k <- c(term, ia)
+    b <- sum(cf[k])
+    se <- sqrt(sum(V[k, k]))
+    data.frame(level = l, log_odds = round(b, 3), se = round(se, 3),
+               odds_ratio = round(exp(b), 3), lo = round(exp(b - 1.96 * se), 3),
+               hi = round(exp(b + 1.96 * se), 3))
+  }))
+  names(out)[1] <- by
+  out
+}
+
 #' Nested geographic variance decomposition
 #'
 #' Decomposes the weighted total sum of squares of a numeric variable across
@@ -672,4 +697,25 @@ city_profiles <- function(households, persons, school_commute, work_commute,
   out$p_transit <- out$p_rail + out$p_bus
   rownames(out) <- NULL
   out
+}
+
+#' Group states into zones
+#'
+#' Puts each NSS state code into one of six zones, based on the zonal councils
+#' of the Ministry of Home Affairs, with the North-East as its own zone. The
+#' Andaman and Nicobar Islands (East) and Lakshadweep (South) are not members
+#' of a zonal council and go to the nearest zone.
+#'
+#' @param state_code NSS state codes (character, factor or numeric).
+#' @return A factor with levels `"North"`, `"Central"`, `"East"`,
+#'   `"North-East"`, `"West"` and `"South"`. Unknown codes give `NA`.
+#' @export
+#' @examples
+#' state_zone(c("09", "32", 27))
+state_zone <- function(state_code) {
+  zones <- list(North = c(1:4, 6:8, 37), Central = c(5, 9, 22, 23), East = c(10, 19:21, 35),
+                `North-East` = 11:18, West = c(24, 25, 27, 30), South = c(28, 29, 31:34, 36))
+  code <- suppressWarnings(as.integer(as.character(state_code)))
+  lookup <- rep(names(zones), lengths(zones))
+  factor(lookup[match(code, unlist(zones))], levels = names(zones))
 }

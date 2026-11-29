@@ -4,6 +4,7 @@
 \alias{nhts_design}
 \alias{tidy_svymean}
 \alias{tidy_svyglm_term}
+\alias{tidy_svyglm_by}
 \title{Complex survey design and tidy summaries for NHTS}
 \usage{
 nhts_design(data, weight = "weight")
@@ -11,6 +12,8 @@ nhts_design(data, weight = "weight")
 tidy_svymean(x, labels = NULL, scale = 1)
 
 tidy_svyglm_term(model, term, label = term)
+
+tidy_svyglm_by(model, term, by)
 }
 \arguments{
 \item{data}{NHTS data frame with \code{fsu}, \code{sector}, \code{state_code}, \code{stratum},
@@ -30,6 +33,9 @@ tidy_svyglm_term(model, term, label = term)
 \item{term}{Character vector of model coefficient name(s) to extract.}
 
 \item{label}{Display label(s) for the model stage or term.}
+
+\item{by}{Name of a factor that interacts with \code{term} in \code{model} (for
+example \code{married * zone}).}
 }
 \value{
 A \code{survey.design2} object (\code{nhts_design()}) or a data frame
@@ -43,6 +49,11 @@ within \verb{sector x state_code x stratum x sub_stratum} strata).
 a table. \code{tidy_svyglm_term()} extracts the log-odds,
 standard error, odds ratio, 95\% confidence interval and t-statistic for one
 coefficient of a \code{survey::svyglm()} model.
+}
+\details{
+\code{tidy_svyglm_by()} gives the effect of \code{term} in each level of
+\code{by}: the main effect plus the interaction, with a standard error from the
+model's covariance matrix.
 }
 \examples{
 if (requireNamespace("survey", quietly = TRUE)) {

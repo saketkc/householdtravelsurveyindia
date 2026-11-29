@@ -113,6 +113,8 @@ navbar:
         href: articles/demographic-analysis.html
       - text: Methodological gaps and artefacts in the NHTS
         href: articles/survey-artefacts.html
+      - text: Marriage, couples and women's travel
+        href: articles/women-marriage.html
 
     github:
       icon: fab fa-github fa-lg
@@ -189,6 +191,13 @@ reference:
   - peak_band
   - zero_fsu_excess
   - overnight_recall_lag
+- title: "Couples and small areas"
+  contents:
+  - nhts_couples
+  - couple_commutes
+  - state_zone
+  - domain_contrast
+  - fay_herriot
 - title: "Plotting and maps"
   contents:
   - nhts_palette

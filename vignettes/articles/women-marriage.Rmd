@@ -1,0 +1,542 @@
+---
+title: "Marriage, couples and women's travel"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Marriage, couples and women's travel}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- source md5: 830bab22e5a80c53d0a87e25d9712adc -->
+
+
+
+
+``` r
+library(householdtravelsurveyindia)
+library(ggplot2)
+library(survey)
+options(survey.lonely.psu = "adjust")
+
+path <- Sys.getenv("NHTS_PATH")
+
+hh  <- add_mpce_groups(nhts_read("households", path))
+per <- nhts_read("persons", path)
+wc  <- commuters("worker", path)
+wt  <- nhts_read("work_trips", path)
+
+per <- attach_household(per, hh)
+per$zone <- state_zone(per$state_code)
+per$has_work <- has_record(per, wc) | has_record(per, wt)
+```
+
+
+
+
+``` r
+cp <- nhts_couples(per)
+cc <- attach_household(couple_commutes(cp, wc), hh)
+cc$zone <- factor(state_zone(cc$state_code), levels = zone_lv)
+
+knitr::kable(data.frame(
+  households_with_married_adults = length(unique(per$hh_id[per$marital_status %in% "Currently Married" & per$age >= 18])),
+  couples = nrow(cp),
+  both_commute = nrow(cc),
+  urban = sum(cc$sector == "Urban"),
+  rural = sum(cc$sector == "Rural")
+), format.args = list(big.mark = ","), row.names = FALSE)
+```
+
+
+
+| households_with_married_adults| couples| both_commute| urban|  rural|
+|------------------------------:|-------:|------------:|-----:|------:|
+|                        428,584| 294,387|       16,519| 5,570| 10,949|
+
+
+
+``` r
+
+knitr::kable(t(round(quantile(cp$age_h - cp$age_w, c(0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)), 1)),
+             row.names = FALSE)
+```
+
+
+
+| 1%| 5%| 25%| 50%| 75%| 95%| 99%|
+|--:|--:|---:|---:|---:|---:|---:|
+| -1|  1|   2|   4|   6|  10|  15|
+
+
+
+``` r
+
+knitr::kable(transform(
+  aggregate(cbind(n = 1, joint = joint) ~ sector, data = cc, FUN = sum),
+  joint_pct = round(100 * joint / n, 1)
+), row.names = FALSE)
+```
+
+
+
+|sector |     n| joint| joint_pct|
+|:------|-----:|-----:|---------:|
+|Rural  | 10949|  5750|      52.5|
+|Urban  |  5570|  1195|      21.5|
+
+
+
+
+``` r
+des_c <- nhts_design(cc)
+gap_all <- svyby(~d_min + d_rs + d_hrs, ~sector, des_c, svymean)
+gap_ind <- svyby(~d_min + d_rs + d_hrs, ~sector, subset(des_c, !joint), svymean)
+lvl_c <- svyby(~minutes_h + minutes_w + cost_both_rs_h + cost_both_rs_w + work_hours_h + work_hours_w,
+               ~sector, subset(des_c, !joint), svymean)
+
+knitr::kable(rbind(
+  data.frame(couples = "All", sector = gap_all$sector,
+             wife_minus_husband_min = round(gap_all$d_min, 1), se_min = round(gap_all$se.d_min, 2),
+             wife_minus_husband_rs = round(gap_all$d_rs), se_rs = round(gap_all$se.d_rs, 1),
+             wife_minus_husband_hrs = round(gap_all$d_hrs, 2), se_hrs = round(gap_all$se.d_hrs, 3)),
+  data.frame(couples = "Not travelling together", sector = gap_ind$sector,
+             wife_minus_husband_min = round(gap_ind$d_min, 1), se_min = round(gap_ind$se.d_min, 2),
+             wife_minus_husband_rs = round(gap_ind$d_rs), se_rs = round(gap_ind$se.d_rs, 1),
+             wife_minus_husband_hrs = round(gap_ind$d_hrs, 2), se_hrs = round(gap_ind$se.d_hrs, 3))
+), row.names = FALSE)
+```
+
+
+
+|couples                 |sector | wife_minus_husband_min| se_min| wife_minus_husband_rs| se_rs| wife_minus_husband_hrs| se_hrs|
+|:-----------------------|:------|----------------------:|------:|---------------------:|-----:|----------------------:|------:|
+|All                     |Rural  |                   -0.2|   0.15|                  -166|   8.3|                  -0.67|  0.021|
+|All                     |Urban  |                   -2.6|   0.35|                  -370|  25.7|                  -0.95|  0.033|
+|Not travelling together |Rural  |                   -0.3|   0.30|                  -301|  15.7|                  -1.26|  0.035|
+|Not travelling together |Urban  |                   -3.2|   0.43|                  -428|  31.2|                  -1.13|  0.038|
+
+
+
+``` r
+
+knitr::kable(data.frame(sector = lvl_c$sector,
+                        husband_min = round(lvl_c$minutes_h, 1), wife_min = round(lvl_c$minutes_w, 1),
+                        husband_rs = round(lvl_c$cost_both_rs_h), wife_rs = round(lvl_c$cost_both_rs_w),
+                        husband_hrs = round(lvl_c$work_hours_h, 2), wife_hrs = round(lvl_c$work_hours_w, 2)),
+             row.names = FALSE)
+```
+
+
+
+|sector | husband_min| wife_min| husband_rs| wife_rs| husband_hrs| wife_hrs|
+|:------|-----------:|--------:|----------:|-------:|-----------:|--------:|
+|Rural  |        22.3|     22.0|        548|     247|        7.39|     6.13|
+|Urban  |        29.5|     26.3|       1341|     913|        8.42|     7.29|
+
+
+
+
+``` r
+des_ui <- subset(des_c, sector == "Urban" & !joint)
+gz <- svyby(~d_min + d_rs, ~zone, des_ui, svymean)
+nz <- as.data.frame(table(zone = cc$zone[cc$sector == "Urban" & !cc$joint]), responseName = "n")
+gz <- merge(gz, nz)
+gz_long <- rbind(
+  data.frame(zone = gz$zone, n = gz$n, metric = "Commute time (minutes, one way)", est = gz$d_min, se = gz$se.d_min),
+  data.frame(zone = gz$zone, n = gz$n, metric = "Commute cost (Rs per month)", est = gz$d_rs, se = gz$se.d_rs)
+)
+gz_long$metric <- factor(gz_long$metric, levels = c("Commute time (minutes, one way)", "Commute cost (Rs per month)"))
+gz_long$zone_lbl <- factor(sprintf("%s (n = %s)", gz_long$zone, format(gz_long$n, big.mark = ",", trim = TRUE)),
+                           levels = rev(sprintf("%s (n = %s)", gz$zone, format(gz$n, big.mark = ",", trim = TRUE))))
+
+ggplot(gz_long, aes(est, zone_lbl)) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.5) +
+  geom_linerange(aes(xmin = est - 1.96 * se, xmax = est + 1.96 * se), colour = blues[4], linewidth = 0.9) +
+  geom_point(shape = 21, fill = blues[6], colour = "white", size = 3, stroke = 0.6) +
+  facet_wrap(~metric, scales = "free_x") +
+  labs(x = "Wife minus husband, same household (95% CI)", y = NULL,
+       title = "Urban wives commute 3 minutes shorter and Rs 428 a month cheaper",
+       subtitle = "Wife minus husband in the same household, by zone. Urban couples who both commute\nto a fixed workplace and do not travel together.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="women-marriage-fig-couple-gap-1.png" alt="" width="100%" />
+
+
+``` r
+one2w <- cc[cc$n_two_wheeler %in% 1, ]
+one2w$zone_all <- as.character(one2w$zone)
+one2w <- rbind(one2w, transform(one2w, zone_all = "India"))
+sc_tab <- aggregate(weight ~ sector + zone_all + two_wheeler_user, data = one2w, FUN = sum)
+sc_tot <- aggregate(cbind(tot = weight, n = 1) ~ sector + zone_all, data = one2w, FUN = sum)
+sc_tab <- merge(sc_tab, sc_tot)
+sc_tab$pct <- 100 * sc_tab$weight / sc_tab$tot
+sc_tab$two_wheeler_user <- factor(sc_tab$two_wheeler_user,
+                                  levels = c("Husband only", "Both", "Wife only", "Neither"))
+sc_tab$zone_lbl <- sprintf("%s (n = %s)", sc_tab$zone_all, format(sc_tab$n, big.mark = ",", trim = TRUE))
+sc_ord <- sc_tab[sc_tab$two_wheeler_user == "Husband only", ]
+sc_ord <- sc_ord[order(sc_ord$sector, sc_ord$zone_all != "India", sc_ord$pct), ]
+sc_tab$zone_lbl <- factor(sc_tab$zone_lbl, levels = unique(sc_ord$zone_lbl))
+sc_tab$sector <- factor(sc_tab$sector, levels = c("Urban", "Rural"))
+
+knitr::kable(reshape(transform(sc_tab[c("sector", "zone_all", "n", "two_wheeler_user")],
+                               pct = round(sc_tab$pct, 1)),
+                     idvar = c("sector", "zone_all", "n"), timevar = "two_wheeler_user", direction = "wide"),
+             row.names = FALSE)
+```
+
+
+
+|sector |zone_all   |    n| pct.Both| pct.Husband only| pct.Neither| pct.Wife only|
+|:------|:----------|----:|--------:|----------------:|-----------:|-------------:|
+|Rural  |Central    | 1224|      8.1|             15.7|        75.1|           1.1|
+|Rural  |East       |  347|      5.2|             18.8|        73.4|           2.6|
+|Rural  |India      | 6075|     23.4|             24.0|        51.1|           1.5|
+|Rural  |North      |  823|     28.5|             25.5|        45.2|           0.8|
+|Rural  |North-East |  291|      7.5|             20.5|        66.9|           5.1|
+|Rural  |South      | 2058|     30.1|             30.9|        37.1|           1.8|
+|Rural  |West       | 1332|     26.5|             18.2|        54.4|           0.8|
+|Urban  |Central    |  355|     16.1|             43.8|        36.5|           3.6|
+|Urban  |East       |  198|     12.4|             40.6|        40.2|           6.8|
+|Urban  |India      | 2784|     17.6|             48.3|        28.0|           6.1|
+|Urban  |North      |  390|     13.1|             38.7|        36.1|          12.2|
+|Urban  |North-East |  171|      9.3|             47.8|        31.2|          11.7|
+|Urban  |South      | 1160|     18.8|             55.5|        21.1|           4.5|
+|Urban  |West       |  510|     20.2|             40.0|        33.3|           6.6|
+
+
+
+``` r
+
+ggplot(sc_tab, aes(pct, zone_lbl, fill = two_wheeler_user)) +
+  geom_col(width = 0.72, colour = "white", linewidth = 0.4, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = ifelse(pct >= 6, sprintf("%.0f%%", pct), ""), colour = two_wheeler_user),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = 2.7, fontface = "bold", family = text_font, show.legend = FALSE) +
+  facet_wrap(~sector, ncol = 1, scales = "free_y") +
+  scale_fill_manual(values = c("Husband only" = series[1], "Both" = blues[2],
+                               "Wife only" = series[2], "Neither" = empty)) +
+  scale_colour_manual(values = c("Husband only" = "white", "Both" = ink,
+                                 "Wife only" = "white", "Neither" = ink2)) +
+  scale_x_continuous(labels = fmt_pct, breaks = seq(0, 100, 25), expand = c(0, 0)) +
+  labs(x = "Share of couples where both commute and the household owns one two-wheeler", y = NULL,
+       fill = "Who rides it to work",
+       title = "One scooter, two urban commuters: the husband rides it 8 times as often",
+       subtitle = "Primary commute mode of each spouse, households with exactly one two-wheeler.",
+       caption = "\u201cBoth\u201d includes couples who ride together. Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="women-marriage-fig-scooter-1.png" alt="" width="100%" />
+
+
+``` r
+m6_of <- c("two-wheeler" = "Two-wheeler", "car" = "Car", "bus" = "Bus / rail", "rail" = "Bus / rail",
+           "metro/suburban rail/monorail/tram" = "Bus / rail", "auto-rickshaw" = "Auto-rickshaw",
+           "walk" = "Walk", "bicycle" = "Bicycle & other", "cycle rickshaw" = "Bicycle & other",
+           "others" = "Bicycle & other", "water" = "Bicycle & other")
+m6_lv <- c("Two-wheeler", "Car", "Bus / rail", "Auto-rickshaw", "Walk", "Bicycle & other")
+ui <- cc[cc$sector == "Urban" & !cc$joint, ]
+ui$mh <- factor(m6_of[ui$mode_group_h], levels = m6_lv)
+ui$mw <- factor(m6_of[ui$mode_group_w], levels = m6_lv)
+stopifnot(!anyNA(ui$mh), !anyNA(ui$mw))
+cm <- as.data.frame(xtabs(weight ~ mh + mw, data = ui))
+cm$pct <- 100 * cm$Freq / sum(cm$Freq)
+cm$n <- as.vector(xtabs(~ mh + mw, data = ui))
+cm$same <- cm$mh == cm$mw
+
+knitr::kable(data.frame(
+  n = nrow(ui),
+  same_mode_pct = round(sum(cm$pct[cm$same]), 1),
+  husband_2w_wife_not_pct = round(sum(cm$pct[cm$mh == "Two-wheeler" & cm$mw != "Two-wheeler"]), 1),
+  wife_2w_husband_not_pct = round(sum(cm$pct[cm$mw == "Two-wheeler" & cm$mh != "Two-wheeler"]), 1)
+), row.names = FALSE)
+```
+
+
+
+|    n| same_mode_pct| husband_2w_wife_not_pct| wife_2w_husband_not_pct|
+|----:|-------------:|-----------------------:|-----------------------:|
+| 4375|          39.2|                    38.4|                     7.8|
+
+
+
+``` r
+
+ggplot(cm, aes(mw, mh, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 1.2) +
+  geom_tile(data = cm[cm$same, ], fill = NA, colour = ink, linewidth = 0.5) +
+  geom_text(aes(label = ifelse(n >= 50, sprintf("%.1f", pct), ""), colour = pct > 6),
+            size = 2.9, family = text_font, show.legend = FALSE) +
+  scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = ink)) +
+  scale_fill_gradientn(colours = c(empty, blues), name = "% of couples") +
+  scale_y_discrete(limits = rev(m6_lv)) +
+  labs(x = "Wife\u2019s primary mode", y = "Husband\u2019s primary mode",
+       title = "Two-wheeler for him, not her: 38% of urban couples. The reverse: 8%",
+       subtitle = "Urban couples who both commute and do not travel together. Outlined: same mode.",
+       caption = "No number: fewer than 50 sampled couples. Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("none") +
+  theme(axis.text.x = element_text(angle = 0), legend.position = "right")
+```
+
+<img src="women-marriage-fig-couple-modes-1.png" alt="" width="100%" />
+
+
+``` r
+ya <- per[per$age >= 20 & per$age <= 34 & per$gender %in% c("male", "female") &
+          per$marital_status %in% c("Never Married", "Currently Married"), ]
+ya$married <- as.integer(ya$marital_status == "Currently Married")
+ya$y <- as.integer(ya$has_work)
+ya$zone <- factor(ya$zone, levels = zone_lv)
+ya$edu <- droplevels(factor(ya$education))
+ya$edu3 <- factor(ifelse(ya$education %in% c("not literate", "literate: below primary", "primary",
+                                             "upper primary/middle"), "Below secondary",
+                  ifelse(ya$education %in% c("graduate", "post graduate and above",
+                                             "diploma/certificate course (graduation & above)"),
+                         "Graduate or above", "Secondary or higher secondary")),
+                  levels = c("Below secondary", "Secondary or higher secondary", "Graduate or above"))
+ya$mpce_q <- factor(ya$mpce_q)
+des_y <- nhts_design(ya)
+
+des_uf <- subset(des_y, sector == "Urban" & gender == "female")
+des_um <- subset(des_y, sector == "Urban" & gender == "male")
+des_rf <- subset(des_y, sector == "Rural" & gender == "female")
+f_zone <- y ~ married * zone + poly(age, 2) + edu + mpce_d + hh_type
+m_uf <- svyglm(f_zone, design = des_uf, family = quasibinomial())
+m_um <- svyglm(f_zone, design = des_um, family = quasibinomial())
+m_rf <- svyglm(f_zone, design = des_rf, family = quasibinomial())
+m_ue <- svyglm(y ~ married * edu3 + zone + poly(age, 2) + mpce_d + hh_type, design = des_uf, family = quasibinomial())
+m_uq <- svyglm(y ~ married * mpce_q + zone + poly(age, 2) + edu + hh_type, design = des_uf, family = quasibinomial())
+
+or_tab <- rbind(
+  transform(tidy_svyglm_by(m_uf, "married", "zone"), group = "Urban women", by = "Zone"),
+  transform(tidy_svyglm_by(m_um, "married", "zone"), group = "Urban men", by = "Zone"),
+  transform(tidy_svyglm_by(m_rf, "married", "zone"), group = "Rural women", by = "Zone")
+)
+names(or_tab)[1] <- "level"
+or_edu <- transform(tidy_svyglm_by(m_ue, "married", "edu3"), group = "Urban women", by = "Education")
+or_mpce <- transform(tidy_svyglm_by(m_uq, "married", "mpce_q"), group = "Urban women", by = "MPCE quintile")
+names(or_edu)[1] <- names(or_mpce)[1] <- "level"
+or_all <- rbind(or_tab, or_edu, or_mpce)
+knitr::kable(or_all[c("group", "by", "level", "odds_ratio", "lo", "hi", "se")], row.names = FALSE)
+```
+
+
+
+|group       |by            |level                         | odds_ratio|    lo|    hi|    se|
+|:-----------|:-------------|:-----------------------------|----------:|-----:|-----:|-----:|
+|Urban women |Zone          |Central                       |      0.174| 0.150| 0.201| 0.074|
+|Urban women |Zone          |East                          |      0.179| 0.147| 0.218| 0.100|
+|Urban women |Zone          |North                         |      0.176| 0.148| 0.209| 0.088|
+|Urban women |Zone          |North-East                    |      0.285| 0.222| 0.367| 0.128|
+|Urban women |Zone          |West                          |      0.150| 0.125| 0.180| 0.092|
+|Urban women |Zone          |South                         |      0.191| 0.167| 0.220| 0.071|
+|Urban men   |Zone          |Central                       |      2.059| 1.896| 2.236| 0.042|
+|Urban men   |Zone          |East                          |      1.865| 1.688| 2.060| 0.051|
+|Urban men   |Zone          |North                         |      1.773| 1.610| 1.953| 0.049|
+|Urban men   |Zone          |North-East                    |      3.397| 2.863| 4.031| 0.087|
+|Urban men   |Zone          |West                          |      1.376| 1.223| 1.549| 0.060|
+|Urban men   |Zone          |South                         |      1.559| 1.407| 1.728| 0.052|
+|Rural women |Zone          |Central                       |      0.531| 0.462| 0.611| 0.072|
+|Rural women |Zone          |East                          |      0.322| 0.271| 0.384| 0.089|
+|Rural women |Zone          |North                         |      0.434| 0.364| 0.517| 0.089|
+|Rural women |Zone          |North-East                    |      0.304| 0.247| 0.374| 0.106|
+|Rural women |Zone          |West                          |      0.431| 0.364| 0.510| 0.086|
+|Rural women |Zone          |South                         |      0.359| 0.318| 0.406| 0.063|
+|Urban women |Education     |Below secondary               |      0.232| 0.180| 0.298| 0.128|
+|Urban women |Education     |Secondary or higher secondary |      0.133| 0.114| 0.155| 0.079|
+|Urban women |Education     |Graduate or above             |      0.170| 0.154| 0.188| 0.051|
+|Urban women |MPCE quintile |Q1 (Poorest)                  |      0.268| 0.204| 0.354| 0.141|
+|Urban women |MPCE quintile |Q2                            |      0.256| 0.202| 0.324| 0.120|
+|Urban women |MPCE quintile |Q3                            |      0.183| 0.147| 0.228| 0.113|
+|Urban women |MPCE quintile |Q4                            |      0.181| 0.158| 0.207| 0.069|
+|Urban women |MPCE quintile |Q5 (Richest)                  |      0.165| 0.147| 0.185| 0.058|
+
+
+
+``` r
+
+knitr::kable(data.frame(
+  test = c("Urban women: married x zone", "Urban men: married x zone", "Rural women: married x zone",
+           "Urban women: married x education", "Urban women: married x MPCE quintile"),
+  p_value = signif(c(regTermTest(m_uf, ~married:zone)$p, regTermTest(m_um, ~married:zone)$p,
+                     regTermTest(m_rf, ~married:zone)$p, regTermTest(m_ue, ~married:edu3)$p,
+                     regTermTest(m_uq, ~married:mpce_q)$p), 3)
+), row.names = FALSE)
+```
+
+
+
+|test                                 |  p_value|
+|:------------------------------------|--------:|
+|Urban women: married x zone          | 1.99e-03|
+|Urban men: married x zone            | 0.00e+00|
+|Rural women: married x zone          | 9.00e-07|
+|Urban women: married x education     | 1.76e-04|
+|Urban women: married x MPCE quintile | 6.55e-04|
+
+
+
+
+``` r
+fp <- or_all[or_all$group != "Rural women", ]
+fp$panel <- factor(ifelse(fp$by == "Zone", paste(fp$group, "by zone"), paste("Urban women by", sub("^Education$", "education", fp$by))),
+                   levels = c("Urban women by zone", "Urban men by zone",
+                              "Urban women by education", "Urban women by MPCE quintile"))
+fp$level <- factor(fp$level, levels = rev(unique(c(zone_lv, levels(ya$edu3), levels(ya$mpce_q)))))
+fp$sex <- ifelse(fp$group == "Urban men", "Men", "Women")
+
+ggplot(fp, aes(odds_ratio, level, colour = sex)) +
+  geom_vline(xintercept = 1, colour = baseline, linewidth = 0.5) +
+  geom_linerange(aes(xmin = lo, xmax = hi), linewidth = 0.9) +
+  geom_point(aes(fill = sex), shape = 21, colour = "white", size = 3, stroke = 0.6) +
+  facet_wrap(~panel, ncol = 2, scales = "free_y") +
+  scale_x_log10(breaks = c(0.1, 0.2, 0.5, 1, 2, 5, 10), labels = c("0.1", "0.2", "0.5", "1", "2", "5", "10")) +
+  scale_colour_manual(values = c(Men = series[1], Women = series[2]), guide = "none") +
+  scale_fill_manual(values = c(Men = series[1], Women = series[2]), guide = "none") +
+  labs(x = "Odds ratio of work travel, currently married vs never married (95% CI, log scale)", y = NULL,
+       title = "Marriage cuts urban women\u2019s odds of work travel by 81\u201385%",
+       subtitle = "North-East: 71%. Men\u2019s odds rise. Urban adults aged 20\u201334; survey logit adjusted\nfor age, education, MPCE decile and household type.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="women-marriage-fig-marriage-or-1.png" alt="" width="100%" />
+
+
+``` r
+yf <- ya[ya$gender == "female", ]
+m0 <- svyglm(y ~ married * sector + poly(age, 2) + edu + mpce_d + hh_type,
+             design = nhts_design(yf), family = quasibinomial())
+yf$resid <- yf$y - fitted(m0)
+dc <- domain_contrast(nhts_design(yf), "resid", c("state_code", "district"), "married")
+dc$raw <- -100 * dc$est
+dc$raw_se <- 100 * dc$se
+keep <- dc$n0 >= 30 & dc$n1 >= 30
+fh <- fay_herriot(dc$raw[keep], dc$raw_se[keep])
+dc$eb <- NA_real_
+dc$eb_se <- NA_real_
+dc$eb[keep] <- fh$estimates$eb
+dc$eb_se[keep] <- fh$estimates$eb_se
+dc$n <- ifelse(keep, pmin(dc$n0, dc$n1), 0)
+dc <- add_district_names(dc)
+
+knitr::kable(data.frame(
+  districts = sum(keep),
+  raw_sd_pp = round(sd(dc$raw[keep]), 2),
+  mean_sampling_var = round(mean(dc$raw_se[keep]^2), 2),
+  true_sd_pp = round(sqrt(fh$A), 2),
+  share_of_raw_var_that_is_noise = round(1 - fh$A / var(dc$raw[keep]), 3),
+  eb_range = sprintf("%.1f to %.1f", min(dc$eb, na.rm = TRUE), max(dc$eb, na.rm = TRUE)),
+  Q = round(fh$Q), df = fh$df, p_value = signif(fh$p_value, 3),
+  harsher_95 = sum(dc$eb[keep] - fh$beta > 1.96 * dc$eb_se[keep]),
+  milder_95 = sum(fh$beta - dc$eb[keep] > 1.96 * dc$eb_se[keep])
+), row.names = FALSE)
+```
+
+
+
+| districts| raw_sd_pp| mean_sampling_var| true_sd_pp| share_of_raw_var_that_is_noise|eb_range    |    Q|  df| p_value| harsher_95| milder_95|
+|---------:|---------:|-----------------:|----------:|------------------------------:|:-----------|----:|---:|-------:|----------:|---------:|
+|       687|      7.33|             33.93|       2.85|                          0.849|-8.4 to 5.7 | 1406| 686|       0|          9|        16|
+
+
+
+``` r
+
+urb <- aggregate(cbind(u = weight * (sector == "Urban"), w = weight) ~ state_code + district, data = yf, FUN = sum)
+dc$urban_pct <- 100 * (urb$u / urb$w)[match(paste(dc$state_code, dc$district), paste(urb$state_code, urb$district))]
+fh_u <- fay_herriot(dc$raw[keep], dc$raw_se[keep], X = cbind(1, dc$urban_pct[keep] / 10))
+knitr::kable(data.frame(
+  model = c("Intercept only", "Intercept + urban share"),
+  true_sd_pp = round(sqrt(c(fh$A, fh_u$A)), 2),
+  urban_per_10pp = c(NA, round(fh_u$beta[2], 2)),
+  urban_per_10pp_se = c(NA, round(fh_u$beta_se[2], 2)),
+  share_of_true_var_explained = c(NA, round(1 - fh_u$A / fh$A, 3))
+), row.names = FALSE)
+```
+
+
+
+|model                   | true_sd_pp| urban_per_10pp| urban_per_10pp_se| share_of_true_var_explained|
+|:-----------------------|----------:|--------------:|-----------------:|---------------------------:|
+|Intercept only          |       2.85|             NA|                NA|                          NA|
+|Intercept + urban share |       2.77|           0.27|              0.09|                       0.055|
+
+
+
+``` r
+
+dk <- dc[keep, ]
+dk <- dk[order(-dk$eb), ]
+dk$state <- as.character(per$state)[match(as.character(dk$state_code), as.character(per$state_code))]
+knitr::kable(rbind(head(dk, 10), tail(dk, 10))[c("state", "district_name", "n0", "n1", "raw", "raw_se", "eb", "eb_se")],
+             digits = 1, row.names = FALSE)
+```
+
+
+
+|state          |district_name             |  n0|   n1|   raw| raw_se|   eb| eb_se|
+|:--------------|:-------------------------|---:|----:|-----:|------:|----:|-----:|
+|Maharashtra    |Mumbai Suburban           | 645| 1309|  11.1|    2.5|  5.7|   1.9|
+|Telangana      |Rangareddy                | 408| 1297|   9.9|    2.4|  5.0|   1.9|
+|Punjab         |Shahid Bhagat Singh Nagar |  66|   87|  11.8|    3.3|  4.2|   2.2|
+|Maharashtra    |Palghar                   |  95|  424|  26.1|    5.9|  3.6|   2.6|
+|Karnataka      |Bengaluru (Urban)         | 524| 1165|   9.0|    3.0|  3.5|   2.1|
+|Haryana        |Gurugram                  |  68|  252|  26.0|    6.1|  3.3|   2.6|
+|Gujarat        |Ahmadabad                 | 354|  993|   8.4|    2.9|  3.3|   2.0|
+|Gujarat        |Surat                     | 335|  925|  10.7|    3.5|  3.2|   2.2|
+|Manipur        |Jiribam                   |  31|   63|   4.5|    1.9|  2.6|   1.6|
+|Uttar Pradesh  |Etawah                    |  82|  282|   9.5|    3.6|  2.6|   2.2|
+|Maharashtra    |Parbhani                  |  47|  273| -12.1|    3.6| -5.7|   2.2|
+|Maharashtra    |Nanded                    |  92|  492| -11.0|    3.3| -5.7|   2.2|
+|Rajasthan      |Dholpur                   |  41|  244| -12.7|    3.8| -5.7|   2.3|
+|Andhra Pradesh |Eluru                     |  31|  294| -25.4|    6.2| -5.8|   2.6|
+|Karnataka      |Yadgir                    |  53|  175|  -9.5|    2.6| -5.9|   1.9|
+|Maharashtra    |Chhatrapati Sambhajinagar | 109|  487| -17.3|    4.7| -5.9|   2.4|
+|Haryana        |Sirsa                     |  80|  199| -11.4|    2.8| -6.6|   2.0|
+|Karnataka      |Mandya                    |  57|  148| -16.7|    4.0| -6.7|   2.3|
+|Rajasthan      |Bhilwara                  |  86|  412| -24.4|    5.2| -6.8|   2.5|
+|Telangana      |Adilabad                  |  39|  139| -34.6|    5.6| -8.4|   2.5|
+
+
+
+
+``` r
+dk$rank <- rank(dk$eb, ties.method = "first")
+dk$raw_c <- dk$raw - fh$beta
+dk$eb_c <- dk$eb - fh$beta
+ggplot(dk, aes(rank)) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.5) +
+  geom_segment(aes(xend = rank, y = raw_c, yend = eb_c), colour = hairline, linewidth = 0.3) +
+  geom_point(aes(y = raw_c), colour = ref_line, size = 0.7) +
+  geom_ribbon(aes(ymin = eb_c - 1.96 * eb_se, ymax = eb_c + 1.96 * eb_se), fill = blues[2], alpha = 0.6) +
+  geom_line(aes(y = eb_c), colour = blues[6], linewidth = 0.9) +
+  labs(x = "Districts ranked by shrunken estimate", y = "Marriage penalty vs average district (pp)",
+       title = "85% of the district spread in the marriage penalty is sampling noise",
+       subtitle = "Grey: direct estimate per district. Blue: Fay\u2013Herriot estimate with 95% interval.",
+       caption = "Women aged 20\u201334; districts with \u2265 30 married and \u2265 30 never-married women. Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y")
+```
+
+<img src="women-marriage-fig-shrinkage-1.png" alt="" width="100%" />
+
+
+``` r
+dc$eb_c <- dc$eb - fh$beta
+nhts_district_map(
+  dc, "eb_c",
+  title = "Few districts differ from the national pattern; Mumbai Suburban\nand Rangareddy have the harshest marriage penalty",
+  subtitle = "Marriage penalty in women\u2019s work travel vs the average district (pp), adjusted for age,\neducation, MPCE and sector. Orange: harsher. Blue: milder.",
+  legend_title = "pp",
+  min_n = 30,
+  scale = scale_fill_steps2(low = blues[5], mid = empty, high = series[2], midpoint = 0,
+                            breaks = c(-6, -4, -2, 0, 2, 4, 6), limits = c(-9, 9),
+                            name = "pp", oob = scales::squish),
+  note = "Grey: < 30 married or < 30 never-married women, or no boundary."
+)
+#> 3 district(s) without a matching boundary: Madhya Pradesh: Maihar; Madhya Pradesh: Mauganj; Madhya Pradesh: Pandhurna
+```
+
+<img src="women-marriage-fig-district-penalty-map-1.png" alt="" width="100%" />
