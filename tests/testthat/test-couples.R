@@ -70,3 +70,11 @@ test_that("tidy_svyglm_by() equals separate fits in each level", {
   expect_equal(out$log_odds, round(unname(sep), 3))
   expect_error(tidy_svyglm_by(m, "x", "zone"), "not a factor")
 })
+
+test_that("tidy_svy_term() reports coefficients on their own scale", {
+  m <- lm(mpg ~ wt + hp, data = mtcars)
+  out <- tidy_svy_term(m, c("wt", "hp"), c("Weight", "Power"))
+  expect_equal(out$estimate, round(unname(coef(m)[c("wt", "hp")]), 2))
+  expect_equal(out$term, c("Weight", "Power"))
+  expect_error(tidy_svy_term(m, "cyl"), "not in the model")
+})

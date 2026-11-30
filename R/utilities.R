@@ -384,6 +384,22 @@ tidy_svyglm_term <- function(model, term, label = term) {
 }
 
 #' @rdname nhts_design
+#' @details `tidy_svy_term()` reports coefficients on their own scale (for
+#'   example percentage points in a linear probability model), with a 95%
+#'   confidence interval and the p-value.
+#' @export
+tidy_svy_term <- function(model, term, label = term) {
+  cf <- summary(model)$coefficients
+  miss <- setdiff(term, rownames(cf))
+  if (length(miss)) stop("Terms not in the model: ", paste(miss, collapse = ", "), call. = FALSE)
+  b  <- cf[term, 1]
+  se <- cf[term, 2]
+  data.frame(term = label, estimate = round(b, 2), se = round(se, 2),
+             lo = round(b - 1.96 * se, 2), hi = round(b + 1.96 * se, 2),
+             p_value = signif(cf[term, 4], 3), row.names = NULL)
+}
+
+#' @rdname nhts_design
 #' @param by Name of a factor that interacts with `term` in `model` (for
 #'   example `married * zone`).
 #' @details `tidy_svyglm_by()` gives the effect of `term` in each level of

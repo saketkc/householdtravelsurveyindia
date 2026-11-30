@@ -1,0 +1,309 @@
+---
+title: "Free buses for women: what changed"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Free buses for women: what changed}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- source md5: 2799e8e6c425073ecfbb26f808077ce4 -->
+
+
+
+
+``` r
+library(householdtravelsurveyindia)
+library(ggplot2)
+library(survey)
+options(survey.lonely.psu = "adjust")
+
+path <- Sys.getenv("NHTS_PATH")
+
+hh  <- nhts_read("households", path)
+per <- attach_household(nhts_read("persons", path), hh, cols = "sub_round")
+wc  <- attach_household(commuters("worker", path), hh, cols = "sub_round")
+sc  <- attach_household(commuters("student", path), hh, cols = "sub_round")
+wt  <- nhts_read("work_trips", path)
+
+schemes <- data.frame(
+  state = c("Delhi", "Punjab", "Tamilnadu", "Karnataka", "Telangana", "Andhra Pradesh"),
+  launch = c("Oct 2019", "Apr 2021", "May 2021", "Jun 2023", "Dec 2023", "Aug 2025")
+)
+controls <- c("Odisha", "Chhattisgarh", "Maharashtra")
+bus_modes <- c("Public (city) bus", "Inter-city bus")
+```
+
+
+
+
+``` r
+cols <- c("state", "state_code", "sector", "gender", "mode", "cost_both_rs", "sub_round",
+          "weight", "fsu", "stratum", "sub_stratum")
+cm <- rbind(transform(wc[cols], who = "Workers"), transform(sc[cols], who = "Students"))
+cm <- cm[cm$gender %in% c("male", "female"), ]
+cm$female <- as.integer(cm$gender == "female")
+cm$bus <- 100 * (cm$mode %in% bus_modes)
+cm$free_bus <- 100 * (cm$mode %in% bus_modes & cm$cost_both_rs == 0)
+cm$state <- as.character(cm$state)
+```
+
+
+``` r
+wk <- cm[cm$who == "Workers", ]
+gap <- nhts_estimate(wk, "bus", by = c("state", "gender"))
+gap_w <- reshape(gap[c("state", "gender", "mean", "n")], idvar = "state", timevar = "gender", direction = "wide")
+gap_w$gap_pp <- gap_w$mean.female - gap_w$mean.male
+gap_w <- gap_w[gap_w$n.female >= 100, ]
+gap_w$scheme <- schemes$launch[match(gap_w$state, schemes$state)]
+gap_w <- gap_w[order(-gap_w$gap_pp), ]
+knitr::kable(transform(gap_w[c("state", "scheme", "n.female", "mean.female", "mean.male", "gap_pp")],
+                       mean.female = round(mean.female, 1), mean.male = round(mean.male, 1),
+                       gap_pp = round(gap_pp, 1)),
+             col.names = c("State", "Free bus since", "n women", "Women bus %", "Men bus %", "Gap (pp)"),
+             row.names = FALSE)
+```
+
+
+
+|State                       |Free bus since | n women| Women bus %| Men bus %| Gap (pp)|
+|:---------------------------|:--------------|-------:|-----------:|---------:|--------:|
+|Kerala                      |NA             |    2829|        41.2|      10.1|     31.1|
+|Andaman & N. Island         |NA             |     125|        33.7|      13.8|     19.9|
+|Goa                         |NA             |     106|        28.0|       8.3|     19.7|
+|Tamilnadu                   |May 2021       |    4054|        27.9|       8.5|     19.4|
+|Karnataka                   |Jun 2023       |    3624|        21.6|       6.4|     15.2|
+|Telangana                   |Dec 2023       |    2273|        13.6|       3.7|      9.9|
+|Punjab                      |Apr 2021       |    1009|        10.1|       2.7|      7.4|
+|Chandigarh                  |NA             |     129|         8.6|       1.3|      7.3|
+|Tripura                     |NA             |     171|         6.2|       1.0|      5.3|
+|West Bengal                 |NA             |    1809|        12.4|       7.6|      4.8|
+|Andhra Pradesh              |Aug 2025       |    2667|         6.4|       2.4|      4.0|
+|Delhi                       |Oct 2019       |     632|        10.1|       6.4|      3.7|
+|Odisha                      |NA             |     884|         5.6|       2.2|      3.4|
+|D & N. Haveli & Daman & Diu |NA             |     208|         7.5|       4.5|      3.0|
+|Maharashtra                 |NA             |    5783|         6.0|       3.3|      2.7|
+|Gujarat                     |NA             |    3576|         4.3|       2.1|      2.2|
+|Jammu & Kashmir             |NA             |     427|        17.7|      15.8|      1.9|
+|Chhattisgarh                |NA             |    1927|         2.3|       1.0|      1.3|
+|Mizoram                     |NA             |     150|         1.3|       0.0|      1.3|
+|Madhya Pradesh              |NA             |    3692|         2.4|       1.1|      1.2|
+|Assam                       |NA             |    1371|         2.3|       1.7|      0.6|
+|Haryana                     |NA             |     674|         6.0|       5.6|      0.5|
+|Uttar Pradesh               |NA             |    2999|         1.5|       1.1|      0.4|
+|Manipur                     |NA             |     468|         0.6|       0.3|      0.4|
+|Jharkhand                   |NA             |    1197|         0.8|       0.5|      0.3|
+|Arunachal Pradesh           |NA             |     871|         0.0|       0.0|      0.0|
+|Sikkim                      |NA             |     246|         0.0|       0.0|      0.0|
+|Nagaland                    |NA             |    1333|         0.1|       0.2|     -0.1|
+|Bihar                       |NA             |    1635|         0.4|       0.5|     -0.1|
+|Meghalaya                   |NA             |     700|         0.0|       0.2|     -0.2|
+|Uttarakhand                 |NA             |     619|         1.5|       1.8|     -0.4|
+|Rajasthan                   |NA             |    3634|         2.9|       3.4|     -0.5|
+|Himachal Pradesh            |NA             |     371|        13.5|      16.8|     -3.3|
+
+
+
+``` r
+
+gap_w$has_scheme <- ifelse(is.na(gap_w$scheme), "No free-bus scheme", "Free buses for women")
+knitr::kable(aggregate(gap_pp ~ has_scheme, data = gap_w, FUN = median), digits = 1)
+```
+
+
+
+|has_scheme           | gap_pp|
+|:--------------------|------:|
+|Free buses for women |    8.7|
+|No free-bus scheme   |    1.2|
+
+
+
+
+``` r
+gap_w$state_lbl <- ifelse(is.na(gap_w$scheme), clean_state_name(gap_w$state),
+                          sprintf("%s (free since %s)", clean_state_name(gap_w$state), gap_w$scheme))
+gap_w$state_lbl <- factor(gap_w$state_lbl, levels = rev(gap_w$state_lbl))
+
+ggplot(gap_w, aes(gap_pp, state_lbl, fill = has_scheme)) +
+  geom_vline(xintercept = 0, colour = baseline, linewidth = 0.5) +
+  geom_col(width = 0.7) +
+  geom_text(aes(label = sprintf("%+.1f", gap_pp), hjust = ifelse(gap_pp >= 0, -0.15, 1.15)),
+            size = 2.6, colour = ink2, family = text_font) +
+  scale_fill_manual(values = c("Free buses for women" = series[2], "No free-bus scheme" = blues[3]), name = NULL) +
+  scale_x_continuous(limits = c(-7, 35), breaks = seq(0, 30, 10), expand = c(0, 0)) +
+  labs(x = "Bus share of women commuters minus bus share of men commuters (pp)", y = NULL,
+       title = "Kerala\u2019s women ride the bus most, without a free-bus scheme",
+       subtitle = "Fixed-workplace commuters whose primary mode is a public city or inter-city bus.",
+       caption = "States with at least 100 sampled women commuters. Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("x")
+```
+
+<img src="free-bus-fig-state-gap-1.png" alt="" width="100%" />
+
+
+``` r
+x <- cm[cm$state %in% c("Andhra Pradesh", controls), ]
+x$ap <- as.integer(x$state == "Andhra Pradesh")
+x$sr <- factor(x$sub_round)
+x$ddd <- x$female * x$ap * (x$sub_round >= 2)
+x$e2 <- x$female * x$ap * (x$sub_round == 2)
+x$e3 <- x$female * x$ap * (x$sub_round == 3)
+x$e4 <- x$female * x$ap * (x$sub_round == 4)
+
+pp <- per[per$age >= 15 & per$age <= 59 & per$gender %in% c("male", "female") &
+          per$state %in% c("Andhra Pradesh", controls), ]
+pp$work_travel <- 100 * (has_record(pp, wc) | has_record(pp, wt))
+pp$pass <- ifelse(is.na(pp$season_pass), NA_real_, 100 * (pp$season_pass == "yes"))
+pp$female <- as.integer(pp$gender == "female")
+pp$ap <- as.integer(pp$state == "Andhra Pradesh")
+pp$sr <- factor(pp$sub_round)
+pp$state <- as.character(pp$state)
+pp$ddd <- pp$female * pp$ap * (pp$sub_round >= 2)
+pp$e2 <- pp$female * pp$ap * (pp$sub_round == 2)
+pp$e3 <- pp$female * pp$ap * (pp$sub_round == 3)
+pp$e4 <- pp$female * pp$ap * (pp$sub_round == 4)
+
+des_w <- nhts_design(x[x$who == "Workers", ])
+des_s <- nhts_design(x[x$who == "Students", ])
+des_p <- nhts_design(pp)
+des_e <- subset(des_p, !is.na(pass))
+
+m_pass <- svyglm(pass ~ state * sr + state * female + female * sr + ddd, design = des_e)
+m_fbw  <- svyglm(free_bus ~ state * sr + state * female + female * sr + ddd, design = des_w)
+m_fbs  <- svyglm(free_bus ~ state * sr + state * female + female * sr + ddd, design = des_s)
+m_bw   <- svyglm(bus ~ state * sr + state * female + female * sr + ddd, design = des_w)
+m_bs   <- svyglm(bus ~ state * sr + state * female + female * sr + ddd, design = des_s)
+m_wt   <- svyglm(work_travel ~ state * sr + state * female + female * sr + ddd, design = des_p)
+
+outcomes <- c("Holds a transit pass", "Zero-fare bus: workers", "Zero-fare bus: students",
+              "Bus commute: workers", "Bus commute: students", "Work travel, age 15\u201359")
+ddd_tab <- rbind(tidy_svy_term(m_pass, "ddd", outcomes[1]), tidy_svy_term(m_fbw, "ddd", outcomes[2]),
+                 tidy_svy_term(m_fbs, "ddd", outcomes[3]), tidy_svy_term(m_bw, "ddd", outcomes[4]),
+                 tidy_svy_term(m_bs, "ddd", outcomes[5]), tidy_svy_term(m_wt, "ddd", outcomes[6]))
+knitr::kable(ddd_tab, row.names = FALSE)
+```
+
+
+
+|term                    | estimate|   se|    lo|    hi|  p_value|
+|:-----------------------|--------:|----:|-----:|-----:|--------:|
+|Holds a transit pass    |    38.98| 4.26| 30.62| 47.33| 0.000000|
+|Zero-fare bus: workers  |     2.77| 1.06|  0.70|  4.84| 0.008760|
+|Zero-fare bus: students |     5.60| 1.58|  2.50|  8.69| 0.000405|
+|Bus commute: workers    |     2.98| 1.64| -0.24|  6.19| 0.069400|
+|Bus commute: students   |     1.82| 2.29| -2.67|  6.31| 0.427000|
+|Work travel, age 15–59  |    -3.58| 2.16| -7.82|  0.66| 0.098100|
+
+
+
+``` r
+
+es <- . ~ . - ddd + e2 + e3 + e4
+sr_lbl <- c("Oct\u2013Dec\n2025", "Jan\u2013Mar\n2026", "Apr\u2013Jun\n2026")
+es_tab <- rbind(
+  transform(tidy_svy_term(update(m_pass, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[1]),
+  transform(tidy_svy_term(update(m_fbw, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[2]),
+  transform(tidy_svy_term(update(m_fbs, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[3]),
+  transform(tidy_svy_term(update(m_bw, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[4]),
+  transform(tidy_svy_term(update(m_bs, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[5]),
+  transform(tidy_svy_term(update(m_wt, es), c("e2", "e3", "e4"), sr_lbl), outcome = outcomes[6])
+)
+knitr::kable(es_tab, row.names = FALSE)
+```
+
+
+
+|term        | estimate|   se|     lo|    hi|  p_value|outcome                 |
+|:-----------|--------:|----:|------:|-----:|--------:|:-----------------------|
+|Oct–Dec
+2025 |    36.54| 5.24|  26.28| 46.80| 0.000000|Holds a transit pass    |
+|Jan–Mar
+2026 |    40.68| 5.19|  30.50| 50.86| 0.000000|Holds a transit pass    |
+|Apr–Jun
+2026 |    39.71| 5.15|  29.61| 49.80| 0.000000|Holds a transit pass    |
+|Oct–Dec
+2025 |     4.07| 1.75|   0.64|  7.50| 0.020200|Zero-fare bus: workers  |
+|Jan–Mar
+2026 |     3.32| 1.67|   0.05|  6.59| 0.046600|Zero-fare bus: workers  |
+|Apr–Jun
+2026 |     1.05| 1.08|  -1.07|  3.18| 0.331000|Zero-fare bus: workers  |
+|Oct–Dec
+2025 |     5.15| 2.33|   0.58|  9.71| 0.027200|Zero-fare bus: students |
+|Jan–Mar
+2026 |     7.55| 2.26|   3.13| 11.98| 0.000827|Zero-fare bus: students |
+|Apr–Jun
+2026 |     4.23| 2.06|   0.19|  8.28| 0.040500|Zero-fare bus: students |
+|Oct–Dec
+2025 |     4.05| 2.28|  -0.42|  8.53| 0.076000|Bus commute: workers    |
+|Jan–Mar
+2026 |     3.80| 2.23|  -0.56|  8.17| 0.088000|Bus commute: workers    |
+|Apr–Jun
+2026 |     1.21| 1.91|  -2.54|  4.95| 0.528000|Bus commute: workers    |
+|Oct–Dec
+2025 |     0.47| 2.94|  -5.28|  6.23| 0.872000|Bus commute: students   |
+|Jan–Mar
+2026 |     1.08| 3.05|  -4.90|  7.06| 0.723000|Bus commute: students   |
+|Apr–Jun
+2026 |     3.85| 2.87|  -1.78|  9.48| 0.181000|Bus commute: students   |
+|Oct–Dec
+2025 |    -2.56| 2.85|  -8.15|  3.02| 0.368000|Work travel, age 15–59  |
+|Jan–Mar
+2026 |    -1.69| 2.58|  -6.74|  3.36| 0.512000|Work travel, age 15–59  |
+|Apr–Jun
+2026 |    -6.37| 2.58| -11.43| -1.31| 0.013600|Work travel, age 15–59  |
+
+
+
+``` r
+
+n_tab <- aggregate(cbind(n = weight > 0) ~ state + gender + sub_round + who, data = x, FUN = sum)
+knitr::kable(reshape(n_tab, idvar = c("who", "state", "gender"), timevar = "sub_round", direction = "wide"),
+             row.names = FALSE)
+```
+
+
+
+|state          |gender |who      |  n.1|  n.2|  n.3|  n.4|
+|:--------------|:------|:--------|----:|----:|----:|----:|
+|Andhra Pradesh |male   |Students | 1119|  985|  939|  992|
+|Chhattisgarh   |male   |Students | 1128|  952|  789|  798|
+|Maharashtra    |male   |Students | 3010| 2737| 2720| 2518|
+|Odisha         |male   |Students | 1111| 1072| 1070|  892|
+|Andhra Pradesh |female |Students |  866|  773|  659|  776|
+|Chhattisgarh   |female |Students | 1178|  895|  831|  781|
+|Maharashtra    |female |Students | 2432| 2218| 2124| 1826|
+|Odisha         |female |Students |  994|  920|  888|  826|
+|Andhra Pradesh |male   |Workers  | 2088| 2053| 2026| 2379|
+|Chhattisgarh   |male   |Workers  | 2018| 1797| 1786| 1336|
+|Maharashtra    |male   |Workers  | 6147| 6239| 6100| 5708|
+|Odisha         |male   |Workers  | 1252| 1742| 1807| 1505|
+|Andhra Pradesh |female |Workers  |  693|  597|  655|  722|
+|Chhattisgarh   |female |Workers  |  650|  623|  388|  266|
+|Maharashtra    |female |Workers  | 1598| 1550| 1445| 1190|
+|Odisha         |female |Workers  |  231|  197|  229|  227|
+
+
+
+
+``` r
+es_plot <- rbind(es_tab, data.frame(term = "Jul\u2013Sep\n2025", estimate = 0, se = 0, lo = 0, hi = 0,
+                                    p_value = NA, outcome = outcomes))
+es_plot$term <- factor(es_plot$term, levels = c("Jul\u2013Sep\n2025", sr_lbl))
+es_plot$outcome <- factor(es_plot$outcome, levels = outcomes)
+
+ggplot(es_plot, aes(term, estimate)) +
+  geom_hline(yintercept = 0, colour = baseline, linewidth = 0.5) +
+  geom_vline(xintercept = 1.5, colour = ref_line, linewidth = 0.4, linetype = "22") +
+  geom_linerange(aes(ymin = lo, ymax = hi), colour = series[2], linewidth = 0.9) +
+  geom_point(shape = 21, fill = series[2], colour = "white", size = 2.8, stroke = 0.5) +
+  facet_wrap(~outcome, ncol = 3, scales = "free_y") +
+  labs(x = NULL, y = "Women vs men, Andhra Pradesh vs controls (pp, 95% CI)",
+       title = "Free buses in Andhra Pradesh: passes up 39 points, bus use barely moved",
+       subtitle = "Triple difference by fieldwork quarter, relative to Jul\u2013Sep 2025. Controls: Odisha,\nChhattisgarh, Maharashtra. The scheme started on 15 August 2025, inside the first quarter.",
+       caption = "Source: NHTS 2025\u201326, NSO.") +
+  theme_nhts("y") +
+  theme(axis.text.x = element_text(size = 7.4, lineheight = 0.9))
+```
+
+<img src="free-bus-fig-ap-event-1.png" alt="" width="100%" />

@@ -4,6 +4,7 @@
 \alias{nhts_design}
 \alias{tidy_svymean}
 \alias{tidy_svyglm_term}
+\alias{tidy_svy_term}
 \alias{tidy_svyglm_by}
 \title{Complex survey design and tidy summaries for NHTS}
 \usage{
@@ -12,6 +13,8 @@ nhts_design(data, weight = "weight")
 tidy_svymean(x, labels = NULL, scale = 1)
 
 tidy_svyglm_term(model, term, label = term)
+
+tidy_svy_term(model, term, label = term)
 
 tidy_svyglm_by(model, term, by)
 }
@@ -51,6 +54,10 @@ standard error, odds ratio, 95\% confidence interval and t-statistic for one
 coefficient of a \code{survey::svyglm()} model.
 }
 \details{
+\code{tidy_svy_term()} reports coefficients on their own scale (for
+example percentage points in a linear probability model), with a 95\%
+confidence interval and the p-value.
+
 \code{tidy_svyglm_by()} gives the effect of \code{term} in each level of
 \code{by}: the main effect plus the interaction, with a standard error from the
 model's covariance matrix.

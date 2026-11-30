@@ -8,5 +8,7 @@
   wives in the same household. `state_zone()` groups states into zones.
   `domain_contrast()` and `fay_herriot()` give design-based domain contrasts
   and Fay-Herriot small-area shrinkage. `tidy_svyglm_by()` gives the effect of
-  a term in each level of an interacting factor.
-* New article: "Marriage, couples and women's travel".
+  a term in each level of an interacting factor; `tidy_svy_term()` reports
+  coefficients on their own scale.
+* New articles: "Marriage, couples and women's travel" and "Free buses for
+  women: what changed".

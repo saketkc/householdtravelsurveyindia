@@ -115,6 +115,8 @@ navbar:
         href: articles/survey-artefacts.html
       - text: Marriage, couples and women's travel
         href: articles/women-marriage.html
+      - text: "Free buses for women: what changed"
+        href: articles/free-bus.html
 
     github:
       icon: fab fa-github fa-lg
