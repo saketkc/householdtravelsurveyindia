@@ -14,7 +14,7 @@ The package reproduces all 222 numbers in the NSO factsheet of 5 October
 
 ```r
 # install.packages("pak")
-pak::pak("saketkc/householdtravelsurveyindia")
+pak::pak("saketlab/householdtravelsurveyindia")
 pak::pak("saketlab/mospiR")   # only to download the data
 ```
 

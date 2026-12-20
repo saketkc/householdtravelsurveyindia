@@ -68,8 +68,8 @@ template:
           "sameAs": "https://orcid.org/0000-0001-5202-7633"
         },
         "url": "https://householdtravelsurveyindia.saketlab.org",
-        "downloadUrl": "https://github.com/saketkc/householdtravelsurveyindia",
-        "codeRepository": "https://github.com/saketkc/householdtravelsurveyindia",
+        "downloadUrl": "https://github.com/saketlab/householdtravelsurveyindia",
+        "codeRepository": "https://github.com/saketlab/householdtravelsurveyindia",
         "softwareVersion": "0.1.0",
         "programmingLanguage": "R"
       }
@@ -118,7 +118,7 @@ navbar:
 
     github:
       icon: fab fa-github fa-lg
-      href: https://github.com/saketkc/householdtravelsurveyindia
+      href: https://github.com/saketlab/householdtravelsurveyindia
       aria-label: GitHub
 
 reference:

@@ -14,8 +14,8 @@ Reads the unit-level data of India's first National Household Travel Survey (Nat
 Useful links:
 \itemize{
   \item \url{https://householdtravelsurveyindia.saketlab.org}
-  \item \url{https://github.com/saketkc/householdtravelsurveyindia}
-  \item Report bugs at \url{https://github.com/saketkc/householdtravelsurveyindia/issues}
+  \item \url{https://github.com/saketlab/householdtravelsurveyindia}
+  \item Report bugs at \url{https://github.com/saketlab/householdtravelsurveyindia/issues}
 }
 
 }
