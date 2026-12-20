@@ -1,4 +1,4 @@
-# householdtravelsurveyindia
+# householdtravelsurveyindia <img src="man/figures/logo.png" align="right" height="139" alt="householdtravelsurveyindia logo" />
 
 Read and analyse India's first **National Household Travel Survey** (NHTS),
 NSS 80th round, July 2025 to June 2026, in R. The package labels every code
