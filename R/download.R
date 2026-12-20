@@ -1,3 +1,5 @@
+.NHTS_ZIP <- "Data_NHTS_2025_2026.zip"
+
 #' Download the NHTS unit-level data
 #'
 #' Downloads the NHTS dataset (MoSPI microdata catalogue id 310, idno
@@ -26,13 +28,14 @@ nhts_download <- function(dir, api_key = Sys.getenv("MOSPI_KEY")) {
     return(NULL)
   }
   files <- tryCatch(mospiR::download_dataset("DDI-IND-NSO-DTES-2025-26", dir, api_key),
-                    error = function(e) {
-                      message("Download failed: ", conditionMessage(e))
-                      NULL
-                    })
-  zip <- grep("Data_NHTS_2025_2026\\.zip$", files, value = TRUE)
+    error = function(e) {
+      message("Download failed: ", conditionMessage(e))
+      NULL
+    }
+  )
+  zip <- grep(paste0(.NHTS_ZIP, "$"), files, value = TRUE)
   if (length(zip) != 1) {
-    if (!is.null(files)) message("Data_NHTS_2025_2026.zip is not among the downloaded files.")
+    if (!is.null(files)) message(.NHTS_ZIP, " is not among the downloaded files.")
     return(NULL)
   }
   zip

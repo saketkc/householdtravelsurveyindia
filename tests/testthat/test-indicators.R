@@ -1,13 +1,19 @@
 test_that("time bands are closed on the right", {
-  expect_equal(as.character(time_band(c(30, 30.5, 60, 181))),
-               c("up to 30 min", "30-60 min", "30-60 min", "more than 180 min"))
+  expect_equal(
+    as.character(time_band(c(30, 30.5, 60, 181))),
+    c("up to 30 min", "30-60 min", "30-60 min", "more than 180 min")
+  )
 })
 
 test_that("departure bands are closed on the right", {
-  expect_equal(as.character(departure_band(c("06:00", "07:00", "07:01", "16:01"), "student")),
-               c("up to 06:00", "06:00-07:00", "07:00-08:00", "after 16:00"))
-  expect_equal(as.character(departure_band(c("08:00", "08:01", "10:00"), "worker")),
-               c("06:00-08:00", "08:00-10:00", "08:00-10:00"))
+  expect_equal(
+    as.character(departure_band(c("06:00", "07:00", "07:01", "16:01"), "student")),
+    c("up to 06:00", "06:00-07:00", "07:00-08:00", "after 16:00")
+  )
+  expect_equal(
+    as.character(departure_band(c("08:00", "08:01", "10:00"), "worker")),
+    c("06:00-08:00", "08:00-10:00", "08:00-10:00")
+  )
   expect_true(is.na(departure_band("25:00", "hour")))
 })
 
@@ -39,8 +45,10 @@ test_that("commute functions return one row per group", {
   expect_equal(nrow(t), 2)
   expect_true(all(t$pct_within_30 >= 0 & t$pct_within_30 <= 100))
   w <- commuters("worker", path)
-  expect_equal(commute_cost("worker", path = path)$mean_rs,
-               sum(w$weight * (w$cost_rs + w$return_cost_rs)) / sum(w$weight))
+  expect_equal(
+    commute_cost("worker", path = path)$mean_rs,
+    sum(w$weight * (w$cost_rs + w$return_cost_rs)) / sum(w$weight)
+  )
   d <- commute_time("student", distribution = TRUE, path = path)
   expect_equal(sum(d$pct), 100)
   dp <- departure_profile("worker", bands = "hour", path = path)

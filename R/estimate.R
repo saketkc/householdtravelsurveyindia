@@ -91,13 +91,17 @@ nhts_any_share <- function(data, x, unit, by = NULL, weight = "weight") {
 
 # district codes repeat across states
 .expand_by <- function(by) {
-  if (!"district" %in% by) return(by)
+  if (!"district" %in% by) {
+    return(by)
+  }
   unique(c(setdiff(by, c("state_code", "state", "district")), "state_code", "state", "district"))
 }
 
 .group_sum <- function(data, groups, values) {
   values <- lapply(values, function(v) if (length(v) == 1L) rep(v, nrow(data)) else v)
-  if (!length(groups)) return(as.data.frame(lapply(values, sum)))
+  if (!length(groups)) {
+    return(as.data.frame(lapply(values, sum)))
+  }
   key <- .group_id(data[groups])
   sums <- rowsum(as.data.frame(values), key, reorder = TRUE)
   first <- data[match(rownames(sums), key), groups, drop = FALSE]

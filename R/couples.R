@@ -34,9 +34,11 @@
 #' cc <- couple_commutes(cp, commuters("worker", p))
 #' nrow(cc)
 nhts_couples <- function(persons, min_age = 18) {
-  .check_cols(persons, c("hh_id", "person_no", "gender", "age", "marital_status", "education",
-                         "sector", "state_code", "state", "district", "stratum", "sub_stratum",
-                         "fsu", "weight"))
+  .check_cols(persons, c(
+    "hh_id", "person_no", "gender", "age", "marital_status", "education",
+    "sector", "state_code", "state", "district", "stratum", "sub_stratum",
+    "fsu", "weight"
+  ))
   m <- persons[persons$marital_status %in% "Currently Married" & persons$age >= min_age, ]
   n_all <- table(m$hh_id)
   n_man <- table(m$hh_id[m$gender == "male"])
@@ -47,9 +49,11 @@ nhts_couples <- function(persons, min_age = 18) {
   mw <- m[m$gender == "female", ]
   w <- mw[match(h$hh_id, mw$hh_id), ]
   design <- c("sector", "state_code", "state", "district", "stratum", "sub_stratum", "fsu", "weight")
-  out <- data.frame(hh_id = h$hh_id, person_no_h = h$person_no, person_no_w = w$person_no,
-                    age_h = h$age, age_w = w$age,
-                    education_h = h$education, education_w = w$education)
+  out <- data.frame(
+    hh_id = h$hh_id, person_no_h = h$person_no, person_no_w = w$person_no,
+    age_h = h$age, age_w = w$age,
+    education_h = h$education, education_w = w$education
+  )
   out <- cbind(out, h[design])
   rownames(out) <- NULL
   out
@@ -59,8 +63,10 @@ nhts_couples <- function(persons, min_age = 18) {
 #' @export
 couple_commutes <- function(couples, work_commute) {
   .check_cols(couples, c("hh_id", "person_no_h", "person_no_w"))
-  .check_cols(work_commute, c("hh_id", "person_no", "minutes", "cost_both_rs", "work_hours",
-                              "mode_group", "leave_time"))
+  .check_cols(work_commute, c(
+    "hh_id", "person_no", "minutes", "cost_both_rs", "work_hours",
+    "mode_group", "leave_time"
+  ))
   key <- paste(work_commute$hh_id, work_commute$person_no)
   ih <- match(paste(couples$hh_id, couples$person_no_h), key)
   iw <- match(paste(couples$hh_id, couples$person_no_w), key)
@@ -75,14 +81,15 @@ couple_commutes <- function(couples, work_commute) {
   out$mode_group_h <- as.character(h$mode_group)
   out$mode_group_w <- as.character(w$mode_group)
   out$d_min <- out$minutes_w - out$minutes_h
-  out$d_rs  <- out$cost_both_rs_w - out$cost_both_rs_h
+  out$d_rs <- out$cost_both_rs_w - out$cost_both_rs_h
   out$d_hrs <- out$work_hours_w - out$work_hours_h
   out$joint <- (out$mode_group_h == out$mode_group_w & out$leave_time_h == out$leave_time_w &
     out$minutes_h == out$minutes_w) %in% TRUE
   tw_h <- out$mode_group_h == "two-wheeler"
   tw_w <- out$mode_group_w == "two-wheeler"
   out$two_wheeler_user <- ifelse(tw_h & tw_w, "Both", ifelse(tw_h, "Husband only",
-                          ifelse(tw_w, "Wife only", "Neither")))
+    ifelse(tw_w, "Wife only", "Neither")
+  ))
   rownames(out) <- NULL
   out
 }

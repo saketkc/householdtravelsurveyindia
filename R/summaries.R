@@ -193,8 +193,10 @@ trip_summary <- function(trips, by, max_speed = 120) {
 #' @rdname trip_participation
 #' @export
 workday_summary <- function(work_commute, by) {
-  .check_cols(work_commute, c(by, "minutes", "return_minutes", "work_hours",
-                              "mode_secondary", "weight"))
+  .check_cols(work_commute, c(
+    by, "minutes", "return_minutes", "work_hours",
+    "mode_secondary", "weight"
+  ))
   .by_group(work_commute, by, function(d) {
     day <- d$work_hours + (d$minutes + d$return_minutes) / 60
     data.frame(
@@ -258,8 +260,10 @@ zero_fsu_excess <- function(households, x, by = "state") {
     per_fsu <- nrow(d) / length(zero)
     obs <- 100 * mean(zero)
     expected <- 100 * (1 - p)^per_fsu
-    data.frame(n_fsu = length(zero), p = p, hh_per_fsu = per_fsu,
-               obs_zero = obs, exp_zero = expected, excess = obs - expected)
+    data.frame(
+      n_fsu = length(zero), p = p, hh_per_fsu = per_fsu,
+      obs_zero = obs, exp_zero = expected, excess = obs - expected
+    )
   })
 }
 
@@ -292,7 +296,10 @@ overnight_recall_lag <- function(overnight_trips, min_households = 4L) {
   out$lag_days <- as.numeric(hm$loo_max[idx[!is.na(idx)]] - out$sdate)
   out <- out[!is.na(out$lag_days) & out$lag_days >= 0 & out$lag_days <= 27, ]
   out$lag_wk <- cut(out$lag_days, c(-1, 6, 13, 20, 27),
-                    labels = c("Week 1 (Days 0-6)", "Week 2 (Days 7-13)",
-                               "Week 3 (Days 14-20)", "Week 4 (Days 21-27)"))
+    labels = c(
+      "Week 1 (Days 0-6)", "Week 2 (Days 7-13)",
+      "Week 3 (Days 14-20)", "Week 4 (Days 21-27)"
+    )
+  )
   out
 }

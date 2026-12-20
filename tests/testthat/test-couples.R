@@ -53,9 +53,11 @@ test_that("domain_contrast() matches a direct difference of weighted means", {
   per$lic <- as.numeric(per$driving_licence %in% "yes")
   dc <- domain_contrast(nhts_design(per), "lic", "sector", "female")
   u <- per[per$sector == "Urban", ]
-  expect_equal(dc$est[dc$sector == "Urban"],
-               weighted.mean(u$lic[u$female == 1], u$weight[u$female == 1]) -
-                 weighted.mean(u$lic[u$female == 0], u$weight[u$female == 0]))
+  expect_equal(
+    dc$est[dc$sector == "Urban"],
+    weighted.mean(u$lic[u$female == 1], u$weight[u$female == 1]) -
+      weighted.mean(u$lic[u$female == 0], u$weight[u$female == 0])
+  )
   expect_true(all(dc$se > 0))
   expect_equal(dc$n0 + dc$n1, as.vector(table(per$sector)[as.character(dc$sector)]))
 })

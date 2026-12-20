@@ -15,7 +15,9 @@
 #' weighted_share(c(TRUE, FALSE, TRUE), c(2, 3, 5))
 weighted_mean <- function(x, weight) {
   ok <- !is.na(x) & !is.na(weight)
-  if (!any(ok)) return(NA_real_)
+  if (!any(ok)) {
+    return(NA_real_)
+  }
   sum(x[ok] * weight[ok]) / sum(weight[ok])
 }
 
@@ -23,7 +25,9 @@ weighted_mean <- function(x, weight) {
 #' @export
 weighted_share <- function(cond, weight) {
   ok <- !is.na(cond) & !is.na(weight)
-  if (!any(ok)) return(NA_real_)
+  if (!any(ok)) {
+    return(NA_real_)
+  }
   100 * sum(weight[ok & cond]) / sum(weight[ok])
 }
 
@@ -119,7 +123,9 @@ clock_minutes <- function(time, part = c("minute", "total")) {
   h <- suppressWarnings(as.integer(sub(":.*", "", x)))
   m <- suppressWarnings(as.integer(sub(".*:", "", x)))
   ok <- grepl("^\\d{1,2}:\\d{2}$", x) & h %in% 0:23 & m %in% 0:59
-  if (part == "minute") return(ifelse(ok, m, NA_integer_))
+  if (part == "minute") {
+    return(ifelse(ok, m, NA_integer_))
+  }
   ifelse(ok, h * 60L + m, NA_integer_)
 }
 
@@ -160,8 +166,10 @@ clean_state_name <- function(x) {
 format_hour_band <- function(band) {
   out <- as.character(band)
   ok <- !is.na(out) & grepl("^\\d\\d:00-\\d\\d:00$", out)
-  out[ok] <- paste0(as.integer(substr(out[ok], 1, 2)), "\u2013",
-                    as.integer(substr(out[ok], 7, 8)))
+  out[ok] <- paste0(
+    as.integer(substr(out[ok], 1, 2)), "\u2013",
+    as.integer(substr(out[ok], 7, 8))
+  )
   out
 }
 
@@ -197,16 +205,20 @@ add_mpce_groups <- function(households) {
   hh$mpce_q <- NA_character_
   hh$mpce_d <- NA_character_
   hh$mpce_q[ord] <- as.character(cut(cum_pop, c(0, 0.2, 0.4, 0.6, 0.8, 1.01),
-                                     labels = q_lbl, include.lowest = TRUE))
+    labels = q_lbl, include.lowest = TRUE
+  ))
   hh$mpce_d[ord] <- as.character(cut(cum_pop, c(seq(0, 0.9, 0.1), 1.01),
-                                     labels = paste0("D", 1:10), include.lowest = TRUE))
+    labels = paste0("D", 1:10), include.lowest = TRUE
+  ))
   hh$mpce_q <- factor(hh$mpce_q, levels = q_lbl)
   hh$mpce_d <- factor(hh$mpce_d, levels = paste0("D", 1:10))
   if (all(c("has_two_wheeler", "has_car") %in% names(hh))) {
     hh$has_motor_veh <- hh$has_two_wheeler == "yes" | hh$has_car == "yes"
   }
-  veh_cols <- c("has_bicycle", "has_two_wheeler", "has_rickshaw", "has_auto",
-                "has_car", "has_tractor", "has_boat", "has_other")
+  veh_cols <- c(
+    "has_bicycle", "has_two_wheeler", "has_rickshaw", "has_auto",
+    "has_car", "has_tractor", "has_boat", "has_other"
+  )
   if (all(veh_cols %in% names(hh))) {
     hh$no_vehicle <- Reduce(`&`, lapply(veh_cols, function(v) hh[[v]] == "no"))
   }
@@ -232,11 +244,13 @@ add_mpce_groups <- function(households) {
 #' per <- attach_household(nhts_read("persons", path), hh)
 #' head(per[c("hh_id", "age", "mpce_q")])
 attach_household <- function(data, households,
-                             cols = c("sub_round", "hh_size", "hh_type", "religion",
-                                      "social_group", "monthly_consumption_rs",
-                                      "mpce", "mpce_q", "mpce_d", "has_two_wheeler",
-                                      "n_two_wheeler", "has_car", "has_bicycle",
-                                      "has_motor_veh", "no_vehicle")) {
+                             cols = c(
+                               "sub_round", "hh_size", "hh_type", "religion",
+                               "social_group", "monthly_consumption_rs",
+                               "mpce", "mpce_q", "mpce_d", "has_two_wheeler",
+                               "n_two_wheeler", "has_car", "has_bicycle",
+                               "has_motor_veh", "no_vehicle"
+                             )) {
   .check_cols(data, "hh_id")
   .check_cols(households, "hh_id")
   cols <- intersect(cols, names(households))
@@ -249,9 +263,11 @@ attach_household <- function(data, households,
 #' @rdname attach_household
 #' @export
 attach_person <- function(data, persons,
-                          cols = c("marital_status", "education", "driving_licence",
-                                   "season_pass", "pass_type", "work_from_home",
-                                   "wfh_internet")) {
+                          cols = c(
+                            "marital_status", "education", "driving_licence",
+                            "season_pass", "pass_type", "work_from_home",
+                            "wfh_internet"
+                          )) {
   .check_cols(data, c("hh_id", "person_no"))
   .check_cols(persons, c("hh_id", "person_no"))
   cols <- intersect(cols, names(persons))
@@ -331,7 +347,8 @@ add_household_commute_cost <- function(households, school_commute, work_commute)
 #'   hh <- nhts_read("households", nhts_example())
 #'   des <- nhts_design(hh)
 #'   tidy_svymean(survey::svymean(~monthly_consumption_rs, des, deff = TRUE),
-#'                labels = "Mean monthly consumption (Rs)")
+#'     labels = "Mean monthly consumption (Rs)"
+#'   )
 #' }
 nhts_design <- function(data, weight = "weight") {
   if (!requireNamespace("survey", quietly = TRUE)) {
@@ -350,8 +367,8 @@ tidy_svymean <- function(x, labels = NULL, scale = 1) {
     stop("Package `survey` is required for tidy_svymean().", call. = FALSE)
   }
   est <- as.numeric(stats::coef(x)) * scale
-  se  <- as.numeric(survey::SE(x)) * scale
-  df  <- as.numeric(survey::deff(x))
+  se <- as.numeric(survey::SE(x)) * scale
+  df <- as.numeric(survey::deff(x))
   if (is.null(labels)) labels <- names(stats::coef(x))
   data.frame(
     indicator = labels,
@@ -368,7 +385,7 @@ tidy_svymean <- function(x, labels = NULL, scale = 1) {
 #' @export
 tidy_svyglm_term <- function(model, term, label = term) {
   cf <- summary(model)$coefficients
-  b  <- cf[term, 1]
+  b <- cf[term, 1]
   se <- cf[term, 2]
   tv <- cf[term, 3]
   data.frame(
@@ -392,11 +409,13 @@ tidy_svy_term <- function(model, term, label = term) {
   cf <- summary(model)$coefficients
   miss <- setdiff(term, rownames(cf))
   if (length(miss)) stop("Terms not in the model: ", paste(miss, collapse = ", "), call. = FALSE)
-  b  <- cf[term, 1]
+  b <- cf[term, 1]
   se <- cf[term, 2]
-  data.frame(term = label, estimate = round(b, 2), se = round(se, 2),
-             lo = round(b - 1.96 * se, 2), hi = round(b + 1.96 * se, 2),
-             p_value = signif(cf[term, 4], 3), row.names = NULL)
+  data.frame(
+    term = label, estimate = round(b, 2), se = round(se, 2),
+    lo = round(b - 1.96 * se, 2), hi = round(b + 1.96 * se, 2),
+    p_value = signif(cf[term, 4], 3), row.names = NULL
+  )
 }
 
 #' @rdname nhts_design
@@ -408,7 +427,7 @@ tidy_svy_term <- function(model, term, label = term) {
 #' @export
 tidy_svyglm_by <- function(model, term, by) {
   cf <- stats::coef(model)
-  V  <- stats::vcov(model)
+  V <- stats::vcov(model)
   lv <- model$xlevels[[by]]
   if (is.null(lv)) stop("`", by, "` is not a factor in the model.", call. = FALSE)
   out <- do.call(rbind, lapply(lv, function(l) {
@@ -416,9 +435,11 @@ tidy_svyglm_by <- function(model, term, by) {
     k <- c(term, ia)
     b <- sum(cf[k])
     se <- sqrt(sum(V[k, k]))
-    data.frame(level = l, log_odds = round(b, 3), se = round(se, 3),
-               odds_ratio = round(exp(b), 3), lo = round(exp(b - 1.96 * se), 3),
-               hi = round(exp(b + 1.96 * se), 3))
+    data.frame(
+      level = l, log_odds = round(b, 3), se = round(se, 3),
+      odds_ratio = round(exp(b), 3), lo = round(exp(b - 1.96 * se), 3),
+      hi = round(exp(b + 1.96 * se), 3)
+    )
   }))
   names(out)[1] <- by
   out
@@ -452,8 +473,8 @@ variance_decomposition <- function(data, value, weight = "weight") {
     den <- rowsum(w, grp, reorder = FALSE)
     sum(den * (num / den - mu)^2)
   }
-  ss_st  <- ss_lvl(df$state_code)
-  ss_dt  <- ss_lvl(paste(df$state_code, df$district))
+  ss_st <- ss_lvl(df$state_code)
+  ss_dt <- ss_lvl(paste(df$state_code, df$district))
   ss_fsu <- ss_lvl(df$fsu)
   c(
     State = 100 * ss_st / tss,
@@ -491,7 +512,7 @@ variance_decomposition <- function(data, value, weight = "weight") {
 daily_trip_curve <- function(persons, cols, labels = cols, max_age = 80L) {
   .check_cols(persons, c("sector", "gender", "age", "weight", cols))
   d <- persons[persons$age >= 6 & persons$age <= max_age &
-               persons$gender %in% c("male", "female"), , drop = FALSE]
+    persons$gender %in% c("male", "female"), , drop = FALSE]
   key <- paste(d$sector, d$gender, d$age, sep = "|")
   den <- rowsum(d$weight, key, reorder = FALSE)
   parts <- do.call(rbind, strsplit(rownames(den), "\\|"))
@@ -526,8 +547,10 @@ hourly_departures <- function(hours, weight, stream, range = c(5L, 22L)) {
 #' @rdname daily_trip_curve
 #' @export
 vehicle_profile <- function(households, by) {
-  .check_cols(households, c(by, "weight", "no_vehicle", "has_bicycle",
-                            "has_two_wheeler", "has_car", "has_motor_veh"))
+  .check_cols(households, c(
+    by, "weight", "no_vehicle", "has_bicycle",
+    "has_two_wheeler", "has_car", "has_motor_veh"
+  ))
   sp <- split(households, households[[by]], drop = TRUE)
   out <- do.call(rbind, lapply(names(sp), function(k) {
     d <- sp[[k]]
@@ -600,8 +623,10 @@ nhts_cities <- function(include_satellites = TRUE) {
     stringsAsFactors = FALSE
   )
   sat <- data.frame(
-    city = c("Thane", "Gurugram", "Noida (GB Nagar)", "Ghaziabad",
-             "North 24 Parganas", "Howrah"),
+    city = c(
+      "Thane", "Gurugram", "Noida (GB Nagar)", "Ghaziabad",
+      "North 24 Parganas", "Howrah"
+    ),
     state_code = c("27", "06", "09", "09", "19", "19"),
     district = c("21", "18", "10", "09", "11", "15"),
     role = "Suburb",
@@ -635,12 +660,12 @@ add_city_label <- function(data, include_satellites = TRUE) {
 #' @export
 city_profiles <- function(households, persons, school_commute, work_commute,
                           other_trips, overnight_trips, cities = NULL) {
-  hh  <- if ("city" %in% names(households)) households else add_city_label(households)
+  hh <- if ("city" %in% names(households)) households else add_city_label(households)
   per <- if ("city" %in% names(persons)) persons else add_city_label(persons)
-  sc  <- if ("city" %in% names(school_commute)) school_commute else add_city_label(school_commute)
-  wc  <- if ("city" %in% names(work_commute)) work_commute else add_city_label(work_commute)
-  ot  <- if ("city" %in% names(other_trips)) other_trips else add_city_label(other_trips)
-  ov  <- if ("city" %in% names(overnight_trips)) overnight_trips else add_city_label(overnight_trips)
+  sc <- if ("city" %in% names(school_commute)) school_commute else add_city_label(school_commute)
+  wc <- if ("city" %in% names(work_commute)) work_commute else add_city_label(work_commute)
+  ot <- if ("city" %in% names(other_trips)) other_trips else add_city_label(other_trips)
+  ov <- if ("city" %in% names(overnight_trips)) overnight_trips else add_city_label(overnight_trips)
   if (!"comm_cost_rs" %in% names(hh)) {
     hh <- add_household_commute_cost(hh, sc, wc)
   }
@@ -655,17 +680,17 @@ city_profiles <- function(households, persons, school_commute, work_commute,
     w <- wc[!is.na(wc$city) & wc$city == ct, ]
     s <- sc[!is.na(sc$city) & sc$city == ct, ]
     o <- ot[!is.na(ot$city) & ot$city == ct & ot$minutes > 0 &
-            ot$purpose != "return home from out of home activity", ]
+      ot$purpose != "return home from out of home activity", ]
     v <- ov[!is.na(ov$city) & ov$city == ct, ]
 
-    w$band    <- as.character(departure_band(w$leave_time, "hour"))
+    w$band <- as.character(departure_band(w$leave_time, "hour"))
     w$has_sec <- !is.na(w$mode_secondary) & w$mode_secondary != "no secondary mode"
-    mg        <- as.character(w$mode_group)
-    hp        <- h[h$comm_cost_rs > 0, ]
-    p18       <- p[p$age >= 18 & !is.na(p$driving_licence), ]
-    pf_w      <- p[p$gender == "female" & p$age >= 18 & p$age <= 59, ]
-    sp_f      <- p[!is.na(p$season_pass) & p$gender == "female", ]
-    ok_spd    <- o$distance_km / (o$minutes / 60)
+    mg <- as.character(w$mode_group)
+    hp <- h[h$comm_cost_rs > 0, ]
+    p18 <- p[p$age >= 18 & !is.na(p$driving_licence), ]
+    pf_w <- p[p$gender == "female" & p$age >= 18 & p$age <= 59, ]
+    sp_f <- p[!is.na(p$season_pass) & p$gender == "female", ]
+    ok_spd <- o$distance_km / (o$minutes / 60)
 
     data.frame(
       city = ct,
@@ -679,7 +704,9 @@ city_profiles <- function(households, persons, school_commute, work_commute,
       total_day_hrs = round(weighted_mean(w$work_hours + (w$minutes + w$return_minutes) / 60, w$weight), 2),
       engel_pay = if (nrow(hp)) {
         round(100 * sum(hp$comm_cost_rs * hp$weight) / sum(hp$monthly_consumption_rs * hp$weight), 1)
-      } else NA_real_,
+      } else {
+        NA_real_
+      },
       p_rail = round(weighted_share(mg %in% c("metro/suburban rail/monorail/tram", "rail"), w$weight), 1),
       p_bus = round(weighted_share(mg == "bus", w$weight), 1),
       p_2w = round(weighted_share(mg == "two-wheeler", w$weight), 1),
@@ -689,18 +716,24 @@ city_profiles <- function(households, persons, school_commute, work_commute,
       p_cyc = round(weighted_share(mg == "bicycle", w$weight), 1),
       p_active = round(weighted_share(mg %in% c("walk", "bicycle"), w$weight), 1),
       multi = round(weighted_share(w$has_sec, w$weight), 1),
-      dep_le8 = round(weighted_share(w$band %in% c("before 04:00", "04:00-05:00", "05:00-06:00",
-                                                   "06:00-07:00", "07:00-08:00"), w$weight), 1),
+      dep_le8 = round(weighted_share(w$band %in% c(
+        "before 04:00", "04:00-05:00", "05:00-06:00",
+        "06:00-07:00", "07:00-08:00"
+      ), w$weight), 1),
       dep_8_9 = round(weighted_share(w$band == "08:00-09:00", w$weight), 1),
       dep_9_10 = round(weighted_share(w$band == "09:00-10:00", w$weight), 1),
       hh_2w = round(weighted_share(h$has_two_wheeler == "yes", h$weight), 1),
       hh_car = round(weighted_share(h$has_car == "yes", h$weight), 1),
       hh_noveh = round(weighted_share(h$has_bicycle == "no" & h$has_two_wheeler == "no" &
-                                      h$has_car == "no" & h$has_auto == "no", h$weight), 1),
-      dl_m = round(weighted_share(p18$driving_licence[p18$gender == "male"] == "yes",
-                                  p18$weight[p18$gender == "male"]), 1),
-      dl_f = round(weighted_share(p18$driving_licence[p18$gender == "female"] == "yes",
-                                  p18$weight[p18$gender == "female"]), 1),
+        h$has_car == "no" & h$has_auto == "no", h$weight), 1),
+      dl_m = round(weighted_share(
+        p18$driving_licence[p18$gender == "male"] == "yes",
+        p18$weight[p18$gender == "male"]
+      ), 1),
+      dl_f = round(weighted_share(
+        p18$driving_licence[p18$gender == "female"] == "yes",
+        p18$weight[p18$gender == "female"]
+      ), 1),
       f_wc_rate = round(weighted_share(pf_w$has_wc, pf_w$weight), 1),
       f_pass = round(weighted_share(sp_f$season_pass == "yes", sp_f$weight), 1),
       ot_km = round(weighted_mean(o$distance_km, o$weight), 1),
@@ -729,8 +762,10 @@ city_profiles <- function(households, persons, school_commute, work_commute,
 #' @examples
 #' state_zone(c("09", "32", 27))
 state_zone <- function(state_code) {
-  zones <- list(North = c(1:4, 6:8, 37), Central = c(5, 9, 22, 23), East = c(10, 19:21, 35),
-                `North-East` = 11:18, West = c(24, 25, 27, 30), South = c(28, 29, 31:34, 36))
+  zones <- list(
+    North = c(1:4, 6:8, 37), Central = c(5, 9, 22, 23), East = c(10, 19:21, 35),
+    `North-East` = 11:18, West = c(24, 25, 27, 30), South = c(28, 29, 31:34, 36)
+  )
   code <- suppressWarnings(as.integer(as.character(state_code)))
   lookup <- rep(names(zones), lengths(zones))
   factor(lookup[match(code, unlist(zones))], levels = names(zones))

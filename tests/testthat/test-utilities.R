@@ -24,20 +24,26 @@ test_that("whipple_index and myers_index return expected benchmarks", {
 test_that("clock_minutes and display label formatters work cleanly", {
   expect_equal(clock_minutes(c("08:00", "08:30", "bad", NA), "minute"), c(0L, 30L, NA_integer_, NA_integer_))
   expect_equal(clock_minutes(c("08:00", "10:15"), "total"), c(480L, 615L))
-  expect_equal(clean_state_name(c("Tamilnadu", "Puduchery", "Kerala")),
-               c("Tamil Nadu", "Puducherry", "Kerala"))
-  expect_equal(format_hour_band(c("07:00-08:00", "after 23:00")),
-               c("7\u20138", "after 23:00"))
-  expect_equal(short_mode_label("metro/suburban rail/monorail/tram", title_case = TRUE),
-               "Metro & suburban rail")
+  expect_equal(
+    clean_state_name(c("Tamilnadu", "Puduchery", "Kerala")),
+    c("Tamil Nadu", "Puducherry", "Kerala")
+  )
+  expect_equal(
+    format_hour_band(c("07:00-08:00", "after 23:00")),
+    c("7\u20138", "after 23:00")
+  )
+  expect_equal(
+    short_mode_label("metro/suburban rail/monorail/tram", title_case = TRUE),
+    "Metro & suburban rail"
+  )
 })
 
 test_that("MPCE groups, joins, commute cost, variance decomposition and profiles run on sample", {
   path <- nhts_example()
-  hh  <- add_mpce_groups(nhts_read("households", path))
+  hh <- add_mpce_groups(nhts_read("households", path))
   per <- attach_household(nhts_read("persons", path), hh)
-  sc  <- commuters("student", path)
-  wc  <- attach_person(attach_household(commuters("worker", path), hh), per)
+  sc <- commuters("student", path)
+  wc <- attach_person(attach_household(commuters("worker", path), hh), per)
 
   expect_true(all(c("mpce", "mpce_q", "mpce_d", "has_motor_veh", "no_vehicle") %in% names(hh)))
   expect_true("mpce_q" %in% names(per))

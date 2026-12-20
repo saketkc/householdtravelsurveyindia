@@ -16,8 +16,10 @@ test_that("shares and means are ratios of weighted totals", {
 })
 
 test_that("a unit with two values counts under both", {
-  trips <- data.frame(person = c(1, 1, 2, 3), mode = c("bus", "walk", "bus", "car"),
-                      weight = c(10, 10, 5, 5))
+  trips <- data.frame(
+    person = c(1, 1, 2, 3), mode = c("bus", "walk", "bus", "car"),
+    weight = c(10, 10, 5, 5)
+  )
   s <- nhts_any_share(trips, "mode", unit = "person")
   expect_equal(s$pct[s$mode == "bus"], 100 * 15 / 20)
   expect_equal(s$pct[s$mode == "walk"], 100 * 10 / 20)
@@ -28,8 +30,10 @@ test_that("a unit with two values counts under both", {
 })
 
 test_that("district estimates are always grouped by state too", {
-  d <- data.frame(state_code = c("01", "02"), state = c("A", "B"), district = c("01", "01"),
-                  x = c(1, 3), weight = c(1, 1))
+  d <- data.frame(
+    state_code = c("01", "02"), state = c("A", "B"), district = c("01", "01"),
+    x = c(1, 3), weight = c(1, 1)
+  )
   e <- nhts_estimate(d, "x", by = "district")
   expect_equal(nrow(e), 2)
   expect_true(all(c("state_code", "state", "district") %in% names(e)))

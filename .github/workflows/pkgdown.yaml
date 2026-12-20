@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   pkgdown:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     concurrency:
       group: pkgdown-deploy
     env:

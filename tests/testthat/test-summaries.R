@@ -9,8 +9,10 @@ test_that("weighted_total and age_heaping agree with direct calculations", {
   per <- nhts_read("persons", path)
   ah <- age_heaping(per, "sector")
   rural <- per$sector == "Rural"
-  expect_equal(ah$whipple[ah$sector == "Rural"],
-               round(whipple_index(per$age[rural], per$weight[rural]), 1))
+  expect_equal(
+    ah$whipple[ah$sector == "Rural"],
+    round(whipple_index(per$age[rural], per$weight[rural]), 1)
+  )
   expect_equal(nrow(age_heaping(per)), 1L)
 })
 
@@ -20,8 +22,10 @@ test_that("commute_burden and mpce_summary give one row per group", {
   hh <- add_household_commute_cost(hh, commuters("student", path), commuters("worker", path))
   cb <- commute_burden(hh, "sector")
   pay <- hh[hh$sector == "Urban" & hh$comm_cost_rs > 0, ]
-  expect_equal(cb$paying_hh_share_pct[cb$sector == "Urban"],
-               100 * sum(pay$comm_cost_rs * pay$weight) / sum(pay$monthly_consumption_rs * pay$weight))
+  expect_equal(
+    cb$paying_hh_share_pct[cb$sector == "Urban"],
+    100 * sum(pay$comm_cost_rs * pay$weight) / sum(pay$monthly_consumption_rs * pay$weight)
+  )
   expect_equal(cb$n_paying[cb$sector == "Urban"], nrow(pay))
 })
 

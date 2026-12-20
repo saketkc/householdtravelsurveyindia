@@ -1,0 +1,4 @@
+#!/usr/bin/env Rscript
+# put on PATH from R: householdtravelsurveyindia::nhts_install_cli("~/.local/bin")
+
+quit(save = "no", status = householdtravelsurveyindia::nhts_cli())

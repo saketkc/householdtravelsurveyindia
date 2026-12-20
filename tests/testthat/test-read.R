@@ -1,7 +1,9 @@
 test_that("every table of the sample reads with labels and weights", {
   path <- nhts_example()
-  counts <- c(households = 600, persons = 2448, school_commute = 425, work_commute = 453,
-              work_trips = 109, other_trips = 857, overnight_trips = 155)
+  counts <- c(
+    households = 600, persons = 2448, school_commute = 425, work_commute = 453,
+    work_trips = 109, other_trips = 857, overnight_trips = 155
+  )
   for (t in names(counts)) {
     x <- nhts_read(t, path)
     expect_equal(nrow(x), counts[[t]], info = t)
@@ -45,6 +47,33 @@ test_that("a missing path gives a clear error", {
 })
 
 test_that("age groups follow the factsheet cut points", {
-  expect_equal(as.character(age_group(c(5, 6, 14, 15, 29, 30, 59, 60))),
-               c("0-5", "6-14", "6-14", "15-29", "15-29", "30-44", "45-59", "60+"))
+  expect_equal(
+    as.character(age_group(c(5, 6, 14, 15, 29, 30, 59, 60))),
+    c("0-5", "6-14", "6-14", "15-29", "15-29", "30-44", "45-59", "60+")
+  )
+})
+
+test_that("indicators read persons only when a grouping variable needs it", {
+  path <- nhts_example()
+  clear <- function() rm(list = ls(.cache), envir = .cache)
+  cached <- function(table) paste(normalizePath(path), table) %in% ls(.cache)
+  withr::defer(clear())
+
+  clear()
+  work <- nhts_read("work_commute", path)
+  by_gender <- mode_share("worker", by = "gender", path = path)
+  by_state <- mode_share("worker", by = "state", path = path)
+
+  clear()
+  expect_equal(mode_share("worker", by = "state", path = path), by_state)
+  commute_time("worker", path = path)
+  trip_purpose("other", by = "sector", path = path)
+  expect_false(cached("persons"))
+
+  # the person fields are added to the stored table, in the same column order
+  expect_identical(nhts_read("work_commute", path), work)
+  expect_true(cached("persons"))
+  # work_commute has the person fields now, work_trips does not
+  expect_equal(mode_share("worker", by = "state", path = path), by_state)
+  expect_equal(mode_share("worker", by = "gender", path = path), by_gender)
 })

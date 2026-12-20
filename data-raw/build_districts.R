@@ -31,7 +31,8 @@ for (e in unique(entry)) {
       name <- paste0(trimws(lines[i - 1]), trimws(lines[i + 1]))
     }
     rows[[length(rows) + 1]] <- data.frame(
-      state_code = substr(region, 1, 2), nss_region = region, district = d[4], district_name = name)
+      state_code = substr(region, 1, 2), nss_region = region, district = d[4], district_name = name
+    )
   }
 }
 nss <- do.call(rbind, rows)
@@ -44,19 +45,29 @@ if (length(args) >= 2) {
   seen <- unique(data.frame(nss_region = substr(x, 18, 20), district = substr(x, 21, 22)))
   seen$state_code <- substr(seen$nss_region, 1, 2)
   ok <- paste(seen$state_code, seen$district) %in% paste(nss$state_code, nss$district)
-  if (!all(ok)) stop("(state, district) codes in the data but not in Appendix I: ",
-                     paste(seen$state_code[!ok], seen$district[!ok], collapse = ", "))
+  if (!all(ok)) {
+    stop(
+      "(state, district) codes in the data but not in Appendix I: ",
+      paste(seen$state_code[!ok], seen$district[!ok], collapse = ", ")
+    )
+  }
   # codes are unique within a state, so a moved district is still named; report it
   moved <- !paste(seen$nss_region, seen$district) %in% paste(nss$nss_region, nss$district)
-  if (any(moved)) message("In the data under another region than in Appendix I: ",
-                          paste(seen$nss_region[moved], seen$district[moved], collapse = ", "))
+  if (any(moved)) {
+    message(
+      "In the data under another region than in Appendix I: ",
+      paste(seen$nss_region[moved], seen$district[moved], collapse = ", ")
+    )
+  }
   message("All ", nrow(seen), " (region, district) codes in the data are in Appendix I.")
 }
 
 out <- unique(nss[c("state_code", "district", "district_name")])
 alias <- utils::read.csv("data-raw/lgd_aliases.csv", colClasses = "character")
-stopifnot("alias source names must exist in Appendix I" =
-            all(paste(alias$state_code, alias$district_name) %in% paste(out$state_code, out$district_name)))
+stopifnot(
+  "alias source names must exist in Appendix I" =
+    all(paste(alias$state_code, alias$district_name) %in% paste(out$state_code, out$district_name))
+)
 hit <- match(paste(out$state_code, out$district_name), paste(alias$state_code, alias$district_name))
 out$lgd_name <- ifelse(is.na(hit), out$district_name, alias$lgd_name[hit])
 

@@ -10,26 +10,39 @@
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[[1]] else "data/nhts"
 
-files <- c(households = "NHTS80HH", persons = "NHTS80PER", school_commute = "NHTS80BL05",
-           work_commute = "NHTS80BL06", work_trips = "NHTS80BL07",
-           other_trips = "NHTS80BL08", overnight_trips = "NHTS80BL09")
-record_length <- c(NHTS80HH = 146, NHTS80PER = 63, NHTS80BL05 = 84, NHTS80BL06 = 87,
-                   NHTS80BL07 = 68, NHTS80BL08 = 76, NHTS80BL09 = 88)  # README_NHTS_202526
+files <- c(
+  households = "NHTS80HH", persons = "NHTS80PER", school_commute = "NHTS80BL05",
+  work_commute = "NHTS80BL06", work_trips = "NHTS80BL07",
+  other_trips = "NHTS80BL08", overnight_trips = "NHTS80BL09"
+)
+record_length <- c(
+  NHTS80HH = 146, NHTS80PER = 63, NHTS80BL05 = 84, NHTS80BL06 = 87,
+  NHTS80BL07 = 68, NHTS80BL08 = 76, NHTS80BL09 = 88
+) # README_NHTS_202526
 
-veh <- c("1" = "bicycle", "2" = "two_wheeler", "3" = "rickshaw", "4" = "auto",
-         "5" = "car", "6" = "tractor", "7" = "boat", "8" = "other")
-veh_com <- c("1" = "bicycle", "2" = "two_wheeler", "3" = "rickshaw", "4" = "auto",
-             "5" = "car", "6" = "tractor", "7" = "bus", "8" = "heavy", "9" = "boat", "a" = "other")
+veh <- c(
+  "1" = "bicycle", "2" = "two_wheeler", "3" = "rickshaw", "4" = "auto",
+  "5" = "car", "6" = "tractor", "7" = "boat", "8" = "other"
+)
+veh_com <- c(
+  "1" = "bicycle", "2" = "two_wheeler", "3" = "rickshaw", "4" = "auto",
+  "5" = "car", "6" = "tractor", "7" = "bus", "8" = "heavy", "9" = "boat", "a" = "other"
+)
 hh_vehicles <- c(
   setNames(paste0("has_", veh), paste0("b04i5", names(veh), "w")),
   setNames(paste0("n_", veh), paste0("b04i5", names(veh), "n")),
   setNames(paste0("has_com_", veh_com), paste0("b04i6", names(veh_com), "w")),
   setNames(paste0("n_com_", veh_com), paste0("b04i6", names(veh_com), "n"))
 )
-commute <- function(b) setNames(
-  c("leave_time", "minutes", "cost_rs", "mode", "mode_secondary", "return_leave_time",
-    "return_minutes", "return_cost_rs", "return_mode", "return_mode_secondary"),
-  sprintf("b%sc%02d", b, 2:11))
+commute <- function(b) {
+  setNames(
+    c(
+      "leave_time", "minutes", "cost_rs", "mode", "mode_secondary", "return_leave_time",
+      "return_minutes", "return_cost_rs", "return_mode", "return_mode_secondary"
+    ),
+    sprintf("b%sc%02d", b, 2:11)
+  )
+}
 
 names_map <- c(
   sch = "schedule", syear = "survey_year", round = "round", sr = "sub_round",
@@ -61,15 +74,18 @@ names_map <- c(
   b91c06 = "travel_class", b91c07 = "hours", b91c08 = "station", b91c09 = "mode_secondary"
 )
 
-numeric_fields <- c("canvass_minutes", "hh_size", grep("^n_", names_map, value = TRUE),
-                    "monthly_consumption_rs", "multiplier", "age", "minutes", "cost_rs",
-                    "return_minutes", "return_cost_rs", "online_days", "work_hours",
-                    "distance_km", "hours")
+numeric_fields <- c(
+  "canvass_minutes", "hh_size", grep("^n_", names_map, value = TRUE),
+  "monthly_consumption_rs", "multiplier", "age", "minutes", "cost_rs",
+  "return_minutes", "return_cost_rs", "online_days", "work_hours",
+  "distance_km", "hours"
+)
 
 layout <- do.call(rbind, lapply(names(files), function(tb) {
   x <- as.data.frame(readxl::read_excel(file.path(src, "Data_Layout_NHTS_202526.xlsx"),
-                                        sheet = files[[tb]], col_names = FALSE,
-                                        .name_repair = "minimal"))[-(1:4), ]
+    sheet = files[[tb]], col_names = FALSE,
+    .name_repair = "minimal"
+  ))[-(1:4), ]
   x <- x[!is.na(x[[10]]), ]
   width <- as.integer(x[[6]])
   end <- cumsum(width)
@@ -82,9 +98,11 @@ layout <- do.call(rbind, lapply(names(files), function(tb) {
     "last field is not the multiplier" = nso[length(nso)] == "mult"
   )
   nm <- unname(names_map[nso])
-  data.frame(table = tb, file = paste0(files[[tb]], ".TXT"), name = nm, nso_name = nso,
-             start = start, end = end, type = ifelse(nm %in% numeric_fields, "num", "chr"),
-             label = trimws(gsub("\\s+", " ", x[[2]])))
+  data.frame(
+    table = tb, file = paste0(files[[tb]], ".TXT"), name = nm, nso_name = nso,
+    start = start, end = end, type = ifelse(nm %in% numeric_fields, "num", "chr"),
+    label = trimws(gsub("\\s+", " ", x[[2]]))
+  )
 }))
 stopifnot(!anyDuplicated(layout[c("table", "name")]))
 write.csv(layout, "inst/extdata/nhts_layout.csv", row.names = FALSE)
@@ -101,11 +119,14 @@ pick <- function(var, sheet_block, item, pattern = NULL) {
   stopifnot(nrow(x) > 0)
   data.frame(var = var, code = as.integer(x$code), label = trimws(gsub("\\s+", " ", x$label)))
 }
-yes_no <- c(grep("^has_", names_map, value = TRUE), "driving_licence", "distance_learning",
-            "fixed_workplace", "season_pass", "work_from_home", "wfh_internet",
-            "travelled", "return_trip", "multimodal")
+yes_no <- c(
+  grep("^has_", names_map, value = TRUE), "driving_licence", "distance_learning",
+  "fixed_workplace", "season_pass", "work_from_home", "wfh_internet",
+  "travelled", "return_trip", "multimodal"
+)
 states <- as.data.frame(readxl::read_excel(file.path(src, "Data_Layout_NHTS_202526.xlsx"),
-                                           sheet = "State Code", skip = 1, col_types = "text"))
+  sheet = "State Code", skip = 1, col_types = "text"
+))
 out <- rbind(
   pick("sector", "BLOCK_01", "ITM_1"),
   pick("survey_code", "BLOCK_01", "ITM_13"),
@@ -127,20 +148,26 @@ out <- rbind(
   do.call(rbind, lapply(unique(yes_no), function(v) data.frame(var = v, code = 1:2, label = c("yes", "no"))))
 )
 # The same mode list is printed for every mode item; check that it is identical.
-for (it in list(c("BLOCK 5.1", "ITEM 10"), c("BLOCK 6.1", "ITM_05"), c("BLOCK 6.1", "ITM_10"),
-                c("BLOCK 7", "ITEM 13"), c("BLOCK 8", "ITM_13"), c("BLOCK 9.1", "ITM_05"),
-                c("BLOCK 9.1", "ITM_09"))) {
+for (it in list(
+  c("BLOCK 5.1", "ITEM 10"), c("BLOCK 6.1", "ITM_05"), c("BLOCK 6.1", "ITM_10"),
+  c("BLOCK 7", "ITEM 13"), c("BLOCK 8", "ITM_13"), c("BLOCK 9.1", "ITM_05"),
+  c("BLOCK 9.1", "ITM_09")
+)) {
   m <- pick("mode", it[1], it[2])
-  stopifnot("mode lists differ between blocks" =
-              identical(m$code, out$code[out$var == "mode"]),
-            tolower(m$label) == tolower(out$label[out$var == "mode"]))
+  stopifnot(
+    "mode lists differ between blocks" =
+      identical(m$code, out$code[out$var == "mode"]),
+    tolower(m$label) == tolower(out$label[out$var == "mode"])
+  )
 }
 out$label[out$var == "sector"] <- c("Rural", "Urban")
 # code 09 "no secondary mode" is in Vol. I section 4.7.6, not in the code xlsx
 sec <- out[out$var == "mode", ]
 sec$var <- "mode_secondary"
 out <- rbind(out, sec, data.frame(var = "mode_secondary", code = 9L, label = "no secondary mode"))
-stopifnot(!anyDuplicated(out[c("var", "code")]), !anyDuplicated(out[c("var", "label")]),
-          sum(out$var == "state") == 36, sum(out$var == "mode") == 29, sum(out$var == "mode_secondary") == 30)
+stopifnot(
+  !anyDuplicated(out[c("var", "code")]), !anyDuplicated(out[c("var", "label")]),
+  sum(out$var == "state") == 36, sum(out$var == "mode") == 29, sum(out$var == "mode_secondary") == 30
+)
 write.csv(out[order(out$var, out$code), ], "inst/extdata/nhts_codes.csv", row.names = FALSE)
 message("Wrote ", nrow(layout), " layout fields and ", nrow(out), " codes.")

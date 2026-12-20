@@ -13,8 +13,9 @@ The package reproduces all 222 numbers in the NSO factsheet of 5 October
 ## Install
 
 ```r
-# install.packages("remotes")
-remotes::install_github("saketkc/householdtravelsurveyindia")
+# install.packages("pak")
+pak::pak("saketkc/householdtravelsurveyindia")
+pak::pak("saketlab/mospiR")   # only to download the data
 ```
 
 ## Get the data
@@ -47,10 +48,32 @@ map <- attach_geometry(est, "district")
 ggplot2::ggplot(map) + ggplot2::geom_sf(ggplot2::aes(fill = mean_minutes))
 ```
 
+`nhts_indicators()` lists every indicator that the package can estimate.
+
 `nhts_read()` returns any of the seven tables (`households`, `persons`,
 `school_commute`, `work_commute`, `work_trips`, `other_trips`,
 `overnight_trips`), and `nhts_estimate()` calculates a weighted share or mean
 of any column.
+
+## Command line
+
+Install the `nhts` command one time from R. The directory must be on your `PATH`:
+
+```r
+householdtravelsurveyindia::nhts_install_cli("~/.local/bin")
+```
+
+```sh
+nhts indicators commute                 # list or search the indicators (no data needed)
+nhts explain worker_mode_share
+nhts factsheet worker_mean_minutes      # the published values
+nhts vars mode                          # search the variables
+nhts download ~/data/nhts               # needs MOSPI_KEY and the mospiR package
+export NHTS_PATH=~/data/nhts
+nhts estimate worker_mean_minutes --by district --sort desc --top 10
+nhts estimate worker_mode_share --by state --category bus --out bus.csv
+nhts help
+```
 
 ## Limits of the data
 
@@ -60,3 +83,9 @@ of any column.
   a basic course in person and for workers with a fixed workplace. Trips of
   less than 1 km are not recorded.
 * The data records departures of commuters, not road traffic.
+
+## Other surveys
+
+[bharatverse](https://bharatverse.saketlab.org) lists this package with the National
+Family Health Surveys, the Longitudinal Ageing Study in India and the other National
+Sample Surveys.

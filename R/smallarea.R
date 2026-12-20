@@ -62,14 +62,18 @@ domain_contrast <- function(design, y, domain, group) {
   if (!all(d[[group]] %in% c(0, 1))) stop("`", group, "` must be 0 or 1.", call. = FALSE)
   by <- c(domain, group)
   b <- as.data.frame(survey::svyby(stats::reformulate(y), stats::reformulate(by), design,
-                                   survey::svymean, na.rm = TRUE))
+    survey::svymean,
+    na.rm = TRUE
+  ))
   ok <- !is.na(d[[y]])
   n <- stats::aggregate(list(n = rep(1L, sum(ok))), d[ok, by, drop = FALSE], sum)
   b <- merge(b, n, by = by)
   m <- merge(b[b[[group]] == 0, ], b[b[[group]] == 1, ], by = domain, suffixes = c("0", "1"))
-  out <- data.frame(m[domain], n0 = m$n0, n1 = m$n1,
-                    est = m[[paste0(y, "1")]] - m[[paste0(y, "0")]],
-                    se = sqrt(m$se0^2 + m$se1^2))
+  out <- data.frame(m[domain],
+    n0 = m$n0, n1 = m$n1,
+    est = m[[paste0(y, "1")]] - m[[paste0(y, "0")]],
+    se = sqrt(m$se0^2 + m$se1^2)
+  )
   rownames(out) <- NULL
   out
 }
@@ -99,9 +103,13 @@ fay_herriot <- function(est, se, X = NULL) {
   g0 <- gls(0)
   q <- sum((est - g0$fit)^2 / D)
   df <- length(est) - ncol(X)
-  list(estimates = data.frame(eb = gamma * est + (1 - gamma) * g$fit,
-                              eb_se = sqrt(gamma * D + (1 - gamma)^2 * lev),
-                              gamma = gamma),
-       A = A, beta = g$beta, beta_se = sqrt(diag(solve(g$XtVX))), Q = q, df = df,
-       p_value = stats::pchisq(q, df, lower.tail = FALSE))
+  list(
+    estimates = data.frame(
+      eb = gamma * est + (1 - gamma) * g$fit,
+      eb_se = sqrt(gamma * D + (1 - gamma)^2 * lev),
+      gamma = gamma
+    ),
+    A = A, beta = g$beta, beta_se = sqrt(diag(solve(g$XtVX))), Q = q, df = df,
+    p_value = stats::pchisq(q, df, lower.tail = FALSE)
+  )
 }

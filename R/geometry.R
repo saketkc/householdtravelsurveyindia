@@ -33,13 +33,15 @@ BHARATVIZ_GEO <- "https://geo.bharatviz.org/geojsons/districts"
 attach_geometry <- function(data, level = c("state", "district"), cache_dir = tempdir()) {
   level <- match.arg(level)
   geo <- .bharatviz_boundaries(level, cache_dir)
-  if (is.null(geo)) return(NULL)
+  if (is.null(geo)) {
+    return(NULL)
+  }
 
   if (level == "state") {
     .check_cols(data, "state")
     data$state_name <- .bharatviz_state_name(as.character(data$state))
     .report_unmatched(unique(as.character(data$state)[!data$state_name %in% geo$state_name]), "state")
-    geo$state_code <- NULL  # LGD codes; NSS codes come with `data`
+    geo$state_code <- NULL # LGD codes; NSS codes come with `data`
     return(merge(geo, data, by = "state_name", all.x = TRUE))
   }
 
@@ -54,7 +56,7 @@ attach_geometry <- function(data, level = c("state", "district"), cache_dir = te
   miss <- is.na(lookup$lgd_name[idx]) | !data$.key %in% geo$.key
   label <- paste0(nm, ": ", ifelse(is.na(idx), paste("district", data$district), lookup$district_name[idx]))
   .report_unmatched(unique(label[miss]), "district")
-  data$district_name <- NULL  # the boundary file has its own
+  data$district_name <- NULL # the boundary file has its own
   out <- merge(geo, data[!miss, , drop = FALSE], by = ".key", all.x = TRUE)
   out$.key <- NULL
   out
@@ -92,8 +94,10 @@ nhts_districts <- function() {
 add_district_names <- function(data) {
   .check_cols(data, c("state_code", "district"))
   lookup <- nhts_districts()
-  key <- paste(sprintf("%02d", as.integer(as.character(data$state_code))),
-               sprintf("%02d", as.integer(as.character(data$district))))
+  key <- paste(
+    sprintf("%02d", as.integer(as.character(data$state_code))),
+    sprintf("%02d", as.integer(as.character(data$district)))
+  )
   data$district_name <- lookup$district_name[match(key, paste(lookup$state_code, lookup$district))]
   pos <- match("district", names(data))
   data[c(names(data)[seq_len(pos)], "district_name", setdiff(names(data)[-seq_len(pos)], "district_name"))]
@@ -107,8 +111,10 @@ add_district_names <- function(data) {
 
 # NSS state labels that differ from the bharatviz LGD state names.
 .bharatviz_state_name <- function(x) {
-  map <- c("D & N. Haveli & Daman & Diu" = "DNHDD", "Andaman & N. Island" = "A & N Islands",
-           "Puduchery" = "Puducherry", "Tamilnadu" = "Tamil Nadu")
+  map <- c(
+    "D & N. Haveli & Daman & Diu" = "DNHDD", "Andaman & N. Island" = "A & N Islands",
+    "Puduchery" = "Puducherry", "Tamilnadu" = "Tamil Nadu"
+  )
   ifelse(x %in% names(map), map[x], x)
 }
 
@@ -117,9 +123,11 @@ add_district_names <- function(data) {
 .report_unmatched <- function(x, what) {
   x <- x[!is.na(x)]
   if (length(x)) {
-    message(sprintf("%d %s(s) without a matching boundary: %s%s", length(x), what,
-                    paste(utils::head(sort(x), 20), collapse = "; "),
-                    if (length(x) > 20) " ..." else ""))
+    message(sprintf(
+      "%d %s(s) without a matching boundary: %s%s", length(x), what,
+      paste(utils::head(sort(x), 20), collapse = "; "),
+      if (length(x) > 20) " ..." else ""
+    ))
   }
 }
 
@@ -130,10 +138,14 @@ add_district_names <- function(data) {
     dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
     # download to a temporary name, so an interrupted download never looks complete
     tmp <- tempfile(fileext = ".geojson", tmpdir = cache_dir)
-    ok <- tryCatch({
-      utils::download.file(file.path(BHARATVIZ_GEO, file), tmp, mode = "wb", quiet = TRUE)
-      TRUE
-    }, error = function(e) FALSE, warning = function(w) FALSE)
+    ok <- tryCatch(
+      {
+        utils::download.file(file.path(BHARATVIZ_GEO, file), tmp, mode = "wb", quiet = TRUE)
+        TRUE
+      },
+      error = function(e) FALSE,
+      warning = function(w) FALSE
+    )
     if (!ok || !file.rename(tmp, path)) {
       unlink(tmp)
       message("Could not download ", file, " from geo.bharatviz.org.")

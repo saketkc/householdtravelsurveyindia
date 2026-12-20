@@ -69,6 +69,7 @@ if (requireNamespace("survey", quietly = TRUE)) {
   hh <- nhts_read("households", nhts_example())
   des <- nhts_design(hh)
   tidy_svymean(survey::svymean(~monthly_consumption_rs, des, deff = TRUE),
-               labels = "Mean monthly consumption (Rs)")
+    labels = "Mean monthly consumption (Rs)"
+  )
 }
 }

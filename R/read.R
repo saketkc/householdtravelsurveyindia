@@ -1,5 +1,7 @@
-.tables <- c("households", "persons", "school_commute", "work_commute",
-             "work_trips", "other_trips", "overnight_trips")
+.tables <- c(
+  "households", "persons", "school_commute", "work_commute",
+  "work_trips", "other_trips", "overnight_trips"
+)
 
 # Fields whose codes are listed under another name in nhts_codes.csv.
 .code_alias <- c(return_mode = "mode", return_mode_secondary = "mode_secondary")
@@ -12,7 +14,8 @@
 
 .extdata <- function(file) {
   utils::read.csv(system.file("extdata", file, package = "householdtravelsurveyindia"),
-                  colClasses = "character")
+    colClasses = "character"
+  )
 }
 
 #' Read an NHTS table
@@ -79,7 +82,11 @@
 #' work <- nhts_read("work_commute", path)
 #' head(work[c("state", "sector", "minutes", "mode")])
 nhts_read <- function(table = .tables, path = Sys.getenv("NHTS_PATH")) {
-  table <- match.arg(table)
+  .read_cached(match.arg(table), path)
+}
+
+# person = FALSE skips the read of persons; the columns can still be there from the cache
+.read_cached <- function(table, path, person = TRUE) {
   if (!is.character(path) || length(path) != 1 || is.na(path) || !nzchar(path)) {
     stop("Pass `path` or set the NHTS_PATH environment variable to the location of Data_NHTS_2025_2026.zip.", call. = FALSE)
   }
@@ -92,9 +99,20 @@ nhts_read <- function(table = .tables, path = Sys.getenv("NHTS_PATH")) {
   hit <- .cache[[key]]
   if (is.null(hit) || !identical(hit$stamp, stamp)) {
     hit <- list(stamp = stamp, data = .read_labelled(table, path))
+    hit$person <- table == "persons" || !"person_no" %in% names(hit$data)
+    .cache[[key]] <- hit
+  }
+  if (person && !hit$person) {
+    hit$data <- .add_person_fields(hit$data, table, path)
+    hit$person <- TRUE
     .cache[[key]] <- hit
   }
   hit$data
+}
+
+# reads persons only if a grouping variable needs it
+.read_for <- function(table, path, by) {
+  .read_cached(table, path, person = any(by %in% .person_fields))
 }
 
 .cache <- new.env(parent = emptyenv())
@@ -103,17 +121,20 @@ nhts_read <- function(table = .tables, path = Sys.getenv("NHTS_PATH")) {
   out <- .read_table(path, table)
   if (table == "households") out$hh_type <- .label_hh_type(out$hh_type, out$sector)
   if (table == "persons") out$age_group <- age_group(out$age)
-  if ("person_no" %in% names(out) && table != "persons") {
-    persons <- nhts_read("persons", path)
-    idx <- match(paste(out$hh_id, out$person_no), paste(persons$hh_id, persons$person_no))
-    if (anyNA(idx)) stop(sum(is.na(idx)), " records in ", table, " have no matching person.", call. = FALSE)
-    for (col in .person_fields) out[[col]] <- persons[[col]][idx]
-  }
   for (col in grep("leave_time$", names(out), value = TRUE)) {
     out[[sub("time$", "hour", col)]] <- .clock_hour(out[[col]])
   }
   rownames(out) <- NULL
   out
+}
+
+.add_person_fields <- function(out, table, path) {
+  persons <- nhts_read("persons", path)
+  idx <- match(paste(out$hh_id, out$person_no), paste(persons$hh_id, persons$person_no))
+  if (anyNA(idx)) stop(sum(is.na(idx)), " records in ", table, " have no matching person.", call. = FALSE)
+  for (col in .person_fields) out[[col]] <- persons[[col]][idx]
+  hours <- grep("leave_hour$", names(out), value = TRUE)
+  out[c(setdiff(names(out), hours), hours)]
 }
 
 #' Group ages into bands
@@ -126,7 +147,8 @@ nhts_read <- function(table = .tables, path = Sys.getenv("NHTS_PATH")) {
 #' age_group(c(5, 12, 22, 71))
 age_group <- function(age) {
   cut(age, c(-Inf, 5, 14, 29, 44, 59, Inf),
-      labels = c("0-5", "6-14", "15-29", "30-44", "45-59", "60+"))
+    labels = c("0-5", "6-14", "15-29", "30-44", "45-59", "60+")
+  )
 }
 
 # "hh:mm" to the clock hour, NA when blank or not a valid time.
@@ -157,40 +179,45 @@ age_group <- function(age) {
 
   out$hh_id <- paste0(out$fsu, out$hh_no)
   out$weight <- out$multiplier / 100
-  out$state_code <- substr(out$nss_region, 1, 2)  # README note 7
+  out$state_code <- substr(out$nss_region, 1, 2) # README note 7
   out$state <- out$state_code
   out <- .label_codes(out)
   out[setdiff(names(out), .drop_fields)]
 }
 
-.read_lines <- function(path, file) {
-  if (dir.exists(path)) {
-    files <- list.files(path, full.names = TRUE, recursive = TRUE)
-    hit <- files[tolower(basename(files)) == tolower(file)]
-    if (length(hit) != 1) stop(file, " not found in ", path, call. = FALSE)
-    lines <- readLines(hit)
-  } else {
-    files <- utils::unzip(path, list = TRUE)$Name
-    hit <- files[tolower(basename(files)) == tolower(file)]
-    if (length(hit) != 1) stop(file, " not found in ", path, call. = FALSE)
-    con <- unz(path, hit)
-    on.exit(close(con))
-    lines <- readLines(con)
+# name and size in bytes of each file in the folder or zip
+.data_files <- function(path) {
+  if (!dir.exists(path)) {
+    return(utils::unzip(path, list = TRUE)[c("Name", "Length")])
   }
-  sub("\r$", "", lines)
+  files <- list.files(path, full.names = TRUE, recursive = TRUE)
+  data.frame(Name = files, Length = file.size(files))
 }
+
+.read_lines <- function(path, file) {
+  files <- .data_files(path)$Name
+  hit <- files[tolower(basename(files)) == tolower(file)]
+  if (length(hit) != 1) stop(file, " not found in ", path, call. = FALSE)
+  con <- if (dir.exists(path)) file(hit) else unz(path, hit)
+  on.exit(close(con))
+  sub("\r$", "", readLines(con))
+}
+
+# the variable whose code list labels col
+.code_var <- function(col) if (col %in% names(.code_alias)) .code_alias[[col]] else col
 
 .label_codes <- function(df) {
   codes <- .extdata("nhts_codes.csv")
   for (col in names(df)) {
-    var <- if (col %in% names(.code_alias)) .code_alias[[col]] else col
-    lab <- codes[codes$var == var, ]
+    lab <- codes[codes$var == .code_var(col), ]
     if (!nrow(lab)) next
     labelled <- lab$label[match(as.integer(df[[col]]), as.integer(lab$code))]
     unknown <- unique(df[[col]][!is.na(df[[col]]) & is.na(labelled)])
     if (length(unknown)) {
-      warning(sprintf("`%s` has codes not in the NSO code list, set to NA: %s",
-                      col, paste(utils::head(sort(unknown), 10), collapse = ", ")), call. = FALSE)
+      warning(sprintf(
+        "`%s` has codes not in the NSO code list, set to NA: %s",
+        col, paste(utils::head(sort(unknown), 10), collapse = ", ")
+      ), call. = FALSE)
     }
     df[[col]] <- factor(labelled, levels = lab$label)
   }
@@ -203,7 +230,8 @@ age_group <- function(age) {
   urban <- codes[codes$var == "hh_type_urban", ]
   code <- as.integer(code)
   out <- ifelse(sector == "Rural",
-                rural$label[match(code, as.integer(rural$code))],
-                urban$label[match(code, as.integer(urban$code))])
+    rural$label[match(code, as.integer(rural$code))],
+    urban$label[match(code, as.integer(urban$code))]
+  )
   factor(out, levels = unique(c(rural$label, urban$label)))
 }

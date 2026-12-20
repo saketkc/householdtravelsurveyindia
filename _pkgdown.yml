@@ -8,7 +8,7 @@ template:
   light-switch: true
   preset: default
   bslib:
-    primary: "#c07828"
+    primary: "#1476DC"
     secondary: "#6b7689"
     body-bg: "#f8f7f9"
     body-color: "#171923"
@@ -85,10 +85,8 @@ home:
   links:
   - text: Get the data (MoSPI)
     href: https://microdata.gov.in/NADA/index.php/catalog/310
-  - text: Browse source code
-    href: https://github.com/saketkc/householdtravelsurveyindia
-  - text: Report a bug
-    href: https://github.com/saketkc/householdtravelsurveyindia/issues
+  - text: "bharatverse: all the surveys"
+    href: https://bharatverse.saketlab.org
 
 navbar:
   structure:
@@ -130,6 +128,12 @@ reference:
   - nhts_download
   - nhts_example
   - age_group
+- title: "Command line and catalogue"
+  contents:
+  - nhts_indicators
+  - nhts_cli
+  - nhts_install_cli
+  - nhts_cli_path
 - title: "Estimate"
   contents:
   - nhts_estimate

@@ -5,12 +5,18 @@
 }
 
 .nhts_font <- function(preferred, requested = NULL) {
-  if (!is.null(requested)) return(requested)
+  if (!is.null(requested)) {
+    return(requested)
+  }
   dev <- names(grDevices::dev.cur())
-  if (dev %in% c("pdf", "postscript")) return("")
+  if (dev %in% c("pdf", "postscript")) {
+    return("")
+  }
   if (requireNamespace("systemfonts", quietly = TRUE)) {
     fams <- systemfonts::system_fonts()$family
-    if (preferred %in% fams) return(preferred)
+    if (preferred %in% fams) {
+      return(preferred)
+    }
   }
   ""
 }
@@ -30,12 +36,15 @@
 #' nhts_palette("blues")
 #' nhts_palette("neutral")
 nhts_palette <- function(name = c("series", "blues", "neutral")) {
-  switch(
-    match.arg(name),
-    series = c("#257de0", "#f47230", "#00b894", "#f2a600",
-               "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"),
-    blues = c("#cce3fd", "#9dc8f7", "#6aabf1", "#338ced",
-              "#2370cd", "#1757ac", "#0e3d7e"),
+  switch(match.arg(name),
+    series = c(
+      "#257de0", "#f47230", "#00b894", "#f2a600",
+      "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"
+    ),
+    blues = c(
+      "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced",
+      "#2370cd", "#1757ac", "#0e3d7e"
+    ),
     neutral = c(
       ink = "#1D1D1F",
       ink2 = "#515154",
@@ -174,8 +183,10 @@ theme_nhts_map <- function(base_size = 11, text_family = NULL,
                            title_family = NULL) {
   .need_ggplot2("theme_nhts_map")
   n <- nhts_palette("neutral")
-  theme_nhts("none", base_size = base_size, text_family = text_family,
-             title_family = title_family) +
+  theme_nhts("none",
+    base_size = base_size, text_family = text_family,
+    title_family = title_family
+  ) +
     ggplot2::theme(
       axis.text = ggplot2::element_blank(),
       axis.title = ggplot2::element_blank(),
@@ -259,9 +270,13 @@ scale_fill_nhts_blues <- function(name = NULL, breaks = ggplot2::waiver(), limit
 layer_states_outline <- function(colour = "white", linewidth = 0.35, cache_dir = tempdir()) {
   .need_ggplot2("layer_states_outline")
   geo <- attach_geometry(data.frame(state = character(0)), "state", cache_dir = cache_dir)
-  if (is.null(geo)) return(NULL)
-  ggplot2::geom_sf(data = geo, fill = NA, colour = colour, linewidth = linewidth,
-                   inherit.aes = FALSE)
+  if (is.null(geo)) {
+    return(NULL)
+  }
+  ggplot2::geom_sf(
+    data = geo, fill = NA, colour = colour, linewidth = linewidth,
+    inherit.aes = FALSE
+  )
 }
 
 #' @rdname layer_states_outline
@@ -276,10 +291,14 @@ nhts_state_map <- function(data, fill, title, subtitle = NULL, legend_title = fi
   .need_ggplot2("nhts_state_map")
   .data <- ggplot2::.data
   geo <- attach_geometry(data, "state", cache_dir = cache_dir)
-  if (is.null(geo)) return(NULL)
+  if (is.null(geo)) {
+    return(NULL)
+  }
   if (is.null(scale)) {
-    scale <- scale_fill_nhts_blues(name = legend_title, breaks = breaks, limits = limits,
-                                   labels = labels, n.breaks = n.breaks)
+    scale <- scale_fill_nhts_blues(
+      name = legend_title, breaks = breaks, limits = limits,
+      labels = labels, n.breaks = n.breaks
+    )
   }
   ggplot2::ggplot(geo) +
     ggplot2::geom_sf(ggplot2::aes(fill = .data[[fill]]), colour = "white", linewidth = 0.25) +
@@ -306,10 +325,14 @@ nhts_district_map <- function(data, fill, title, subtitle = NULL, legend_title =
     data[[fill]][data$n < min_n] <- NA
   }
   geo <- attach_geometry(data, "district", cache_dir = cache_dir)
-  if (is.null(geo)) return(NULL)
+  if (is.null(geo)) {
+    return(NULL)
+  }
   if (is.null(scale)) {
-    scale <- scale_fill_nhts_blues(name = legend_title, breaks = breaks, limits = limits,
-                                   labels = labels, n.breaks = n.breaks)
+    scale <- scale_fill_nhts_blues(
+      name = legend_title, breaks = breaks, limits = limits,
+      labels = labels, n.breaks = n.breaks
+    )
   }
   if (is.null(caption)) {
     caption <- if (nzchar(note)) paste(note, "Source: NHTS 2025\u201326, NSO.") else "Source: NHTS 2025\u201326, NSO."

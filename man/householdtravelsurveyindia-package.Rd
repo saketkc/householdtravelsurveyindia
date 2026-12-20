@@ -6,6 +6,8 @@
 \alias{householdtravelsurveyindia-package}
 \title{householdtravelsurveyindia: Analyse India's National Household Travel Survey}
 \description{
+\if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
+
 Reads the unit-level data of India's first National Household Travel Survey (National Sample Survey 80th round, July 2025 - June 2026) released by the National Statistics Office \url{https://microdata.gov.in/NADA/index.php/catalog/310}, labels every code, and computes survey-weighted commute times, costs, mode shares, departure-time profiles and trip rates by state, district, sector, gender and age group. Estimates can be joined to state and district boundaries for mapping.
 }
 \seealso{

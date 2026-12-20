@@ -2,9 +2,7 @@ Package: householdtravelsurveyindia
 Title: Analyse India's National Household Travel Survey
 Version: 0.1.0
 Authors@R:
-    person("Saket", "Choudhary",
-           email = "saketc@iitb.ac.in",
-           role = c("aut", "cre"),
+    person("Saket", "Choudhary", , "saketc@iitb.ac.in", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0001-5202-7633"))
 Description: Reads the unit-level data of India's first National Household
     Travel Survey (National Sample Survey 80th round, July 2025 - June 2026)
@@ -20,9 +18,15 @@ Encoding: UTF-8
 Language: en-GB
 Roxygen: list(markdown = TRUE)
 Imports:
+    cli (>= 3.4.0),
     grDevices,
-    sf (>= 1.0.0)
+    sf (>= 1.0.0),
+    stats,
+    tools,
+    utils
 Suggests:
+    DBI,
+    duckdb,
     ggplot2,
     mospiR,
     scales,
@@ -35,4 +39,4 @@ URL: https://householdtravelsurveyindia.saketlab.org, https://github.com/saketkc
 BugReports: https://github.com/saketkc/householdtravelsurveyindia/issues
 Additional_repositories: https://saketlab.r-universe.dev
 Config/Needs/website: knitr, rmarkdown
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
